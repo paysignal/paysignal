@@ -1,0 +1,15 @@
+# The spec and each SDK are their own repos, cloned into spec/ and src/sdk/
+spec/
+src/sdk/
+
+# Editors
+.vs/
+.vscode/
+.idea/
+
+# Claude Code — per-machine permission state
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db
