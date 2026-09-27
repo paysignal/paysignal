@@ -13,9 +13,9 @@ Paddle is supported. Stripe is planned.
 
 | Package | Repo | Published as | Language |
 |---------|------|--------------|----------|
-| `paysignal-ui` | `paysignaldev/paysignal-ui` | `@paysignal/ui` (npm) | TypeScript |
-| `paysignal-dotnet` | `paysignaldev/paysignal-dotnet` | `PaySignal` (NuGet) | C# / .NET |
-| `paysignal-spec` | `paysignaldev/paysignal-spec` | `@paysignal/spec` (npm) | OpenAPI |
+| `paysignal-ui` | `paysignal/paysignal-ui` | `@paysignal/ui` (npm) | TypeScript |
+| `paysignal-dotnet` | `paysignal/paysignal-dotnet` | `PaySignal` (NuGet) | C# / .NET |
+| `paysignal-spec` | `paysignal/paysignal-spec` | `@paysignal/spec` (npm) | OpenAPI |
 
 None is published yet.
 
@@ -30,20 +30,20 @@ Python) would be more repos beside `paysignal-dotnet`.
 
 | Repo | Purpose |
 |------|---------|
-| `paysignaldev/paysignal` | This repo: design, and the local layout that ties the SDKs together |
-| `paysignaldev/paysignal-ui` | The checkout and manage-billing web components |
-| `paysignaldev/paysignal-dotnet` | The .NET package |
-| `paysignaldev/paysignal-spec` | The endpoint contract: webhook route, the two JSON shapes, the signals |
+| `paysignal/paysignal` | This repo: design, and the local layout that ties the SDKs together |
+| `paysignal/paysignal-ui` | The checkout and manage-billing web components |
+| `paysignal/paysignal-dotnet` | The .NET package |
+| `paysignal/paysignal-spec` | The endpoint contract: webhook route, the two JSON shapes, the signals |
 
 ## Repository structure
 
 ```
 paysignal/                      ← this repo
-├── spec/                       ← gitignored: a clone of paysignaldev/paysignal-spec
+├── spec/                       ← gitignored: a clone of paysignal/paysignal-spec
 └── src/
     └── sdk/
-        ├── paysignal-ui/       ← gitignored: a clone of paysignaldev/paysignal-ui
-        └── paysignal-dotnet/   ← gitignored: a clone of paysignaldev/paysignal-dotnet
+        ├── paysignal-ui/       ← gitignored: a clone of paysignal/paysignal-ui
+        └── paysignal-dotnet/   ← gitignored: a clone of paysignal/paysignal-dotnet
 ```
 
 `spec/` and `src/sdk/` are gitignored. The spec and each SDK are independent repos cloned into those folders,
