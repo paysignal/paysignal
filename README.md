@@ -34,6 +34,7 @@ Python) would be more repos beside `paysignal-dotnet`.
 | `paysignal/paysignal-ui` | The checkout and manage-billing web components |
 | `paysignal/paysignal-dotnet` | The .NET package |
 | `paysignal/paysignal-spec` | The endpoint contract: webhook route, the two JSON shapes, the signals |
+| `paysignal/paysignal-demo` | A minimal app for developing the admin area locally, with sample deliveries |
 
 ## Repository structure
 
@@ -41,13 +42,15 @@ Python) would be more repos beside `paysignal-dotnet`.
 paysignal/                      ← this repo
 ├── spec/                       ← gitignored: a clone of paysignal/paysignal-spec
 └── src/
+    ├── demo/                   ← gitignored: a clone of paysignal/paysignal-demo
     └── sdk/
         ├── paysignal-ui/       ← gitignored: a clone of paysignal/paysignal-ui
         └── paysignal-dotnet/   ← gitignored: a clone of paysignal/paysignal-dotnet
 ```
 
-`spec/` and `src/sdk/` are gitignored. The spec and each SDK are independent repos cloned into those folders,
-the same layout AuthStack uses. An app that lives beside this folder can reference the SDKs by local path while they change, and by
+`spec/`, `src/demo/` and `src/sdk/` are gitignored. The spec, each SDK and the demo are independent repos
+cloned into those folders, the same layout AuthStack uses. The demo references the .NET SDK by path, so it
+builds only inside this layout. An app that lives beside this folder can reference the SDKs by local path while they change, and by
 published package once they are stable.
 
 `run.ps1` builds and tests across the clones from this folder: `.\run all test` is what CI runs, and
