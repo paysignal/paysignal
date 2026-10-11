@@ -53,8 +53,8 @@ cloned into those folders, the same layout AuthStack uses. The demo references t
 builds only inside this layout. An app that lives beside this folder can reference the SDKs by local path while they change, and by
 published package once they are stable.
 
-`run.ps1` builds and tests across the clones from this folder: `.\run all test` is what CI runs, and
-`.\run dotnet|ui|spec <command>` does one part. The command list is at the top of the script.
+`run.mjs` builds and tests across the clones from this folder: `node run.mjs all test` is what CI runs, and
+`node run.mjs dotnet|ui|spec <command>` does one part. `node run.mjs` with no arguments lists the commands.
 
 ---
 
