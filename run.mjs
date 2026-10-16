@@ -8,23 +8,24 @@ import { exec, main, run } from './scripts/run-lib.mjs';
 const USAGE = `Usage: node run.mjs <target> <command>
 
   dotnet build|test|restore|clean
-  dotnet pack         Release package into src/sdk/paysignal-dotnet/nupkg
+  dotnet pack         Release package into repos/paysignal-dotnet/nupkg
   ui install|build|typecheck
   ui test             the logic, in Vitest
   ui components       the elements, in Chromium (npx playwright install chromium, once)
-  spec lint           spec/openapi.yaml, with the rules in spec/redocly.yaml
+  spec lint           repos/paysignal-spec/openapi.yaml, with the rules in its redocly.yaml
   all build
   all test            what CI runs: dotnet test, ui typecheck, test and components, spec lint
 
 A failing command stops the run and exits with its code.`;
 
 const ROOT = import.meta.dirname;
-const DOTNET = join(ROOT, 'src', 'sdk', 'paysignal-dotnet');
+const REPOS = join(ROOT, 'repos');
+const DOTNET = join(REPOS, 'paysignal-dotnet');
 const SOLUTION = join(DOTNET, 'PaySignal.sln');
 const PACK_PROJECT = join(DOTNET, 'src', 'PaySignal', 'PaySignal.csproj');
 const PACK_OUTPUT = join(DOTNET, 'nupkg');
-const UI = join(ROOT, 'src', 'sdk', 'paysignal-ui');
-const SPEC = join(ROOT, 'spec');
+const UI = join(REPOS, 'paysignal-ui');
+const SPEC = join(REPOS, 'paysignal-spec');
 
 // Pinned, so a new Redocly release cannot change what passes.
 const REDOCLY = '@redocly/cli@2.54.3';

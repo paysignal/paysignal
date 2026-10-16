@@ -40,17 +40,17 @@ Python) would be more repos beside `paysignal-dotnet`.
 
 ```
 paysignal/                      ← this repo
-├── spec/                       ← gitignored: a clone of paysignal/paysignal-spec
-└── src/
-    ├── demo/                   ← gitignored: a clone of paysignal/paysignal-demo
-    └── sdk/
-        ├── paysignal-ui/       ← gitignored: a clone of paysignal/paysignal-ui
-        └── paysignal-dotnet/   ← gitignored: a clone of paysignal/paysignal-dotnet
+└── repos/                      ← gitignored
+    ├── paysignal-spec/         ← a clone of paysignal/paysignal-spec
+    ├── paysignal-ui/           ← a clone of paysignal/paysignal-ui
+    ├── paysignal-dotnet/       ← a clone of paysignal/paysignal-dotnet
+    ├── paysignal-demo/         ← a clone of paysignal/paysignal-demo
+    └── paysignal-pages/        ← the paysignal site, a placeholder for now
 ```
 
-`spec/`, `src/demo/` and `src/sdk/` are gitignored. The spec, each SDK and the demo are independent repos
-cloned into those folders, the same layout AuthStack uses. The demo references the .NET SDK by path, so it
-builds only inside this layout. An app that lives beside this folder can reference the SDKs by local path while they change, and by
+`repos/` is gitignored. The spec, each SDK and the demo are independent repos cloned into it under their
+GitHub names, the same layout lpdf and AuthStack use. The demo references the .NET SDK next to it by path, so
+it builds only inside this layout. An app that lives beside this folder can reference the SDKs by local path while they change, and by
 published package once they are stable.
 
 `run.mjs` builds and tests across the clones from this folder: `node run.mjs all test` is what CI runs, and

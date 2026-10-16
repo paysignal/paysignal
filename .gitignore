@@ -1,7 +1,5 @@
-# The spec, each SDK and the demo are their own repos, cloned into spec/, src/sdk/ and src/demo/
-spec/
-src/sdk/
-src/demo/
+# The spec, the SDKs, the demo and the site, each in repos/ under its own name
+repos/
 
 # Editors
 .vs/
