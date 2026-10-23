@@ -15,14 +15,13 @@ Paddle is supported. Stripe is planned.
 |---------|------|--------------|----------|
 | `paysignal-ui` | `paysignal/paysignal-ui` | `@paysignal/ui` (npm) | TypeScript |
 | `paysignal-dotnet` | `paysignal/paysignal-dotnet` | `PaySignal` (NuGet) | C# / .NET |
-| `paysignal-spec` | `paysignal/paysignal-spec` | `@paysignal/spec` (npm) | OpenAPI |
 
 None is published yet.
 
 `paysignal-ui` is framework-agnostic. It depends only on two JSON shapes your own endpoints return, not on the
-backend language, so any backend that returns them works with it unchanged. `paysignal-spec` defines those shapes, the webhook
-route and the signals, and is what a backend in another language is built to. More backend SDKs (PHP, Node,
-Python) would be more repos beside `paysignal-dotnet`.
+backend language, so any backend that returns them works with it unchanged. [`spec/`](spec) defines those shapes,
+the webhook route and the signals, and is what a backend in another language is built to. More backend SDKs
+(PHP, Node, Python) would be more repos beside `paysignal-dotnet`.
 
 ---
 
@@ -30,25 +29,24 @@ Python) would be more repos beside `paysignal-dotnet`.
 
 | Repo | Purpose |
 |------|---------|
-| `paysignal/paysignal` | This repo: design, and the local layout that ties the SDKs together |
+| `paysignal/paysignal` | This repo: the endpoint contract in `spec/` (webhook route, the two JSON shapes, the signals), design, and the local layout that ties the SDKs together |
 | `paysignal/paysignal-ui` | The checkout and manage-billing web components |
 | `paysignal/paysignal-dotnet` | The .NET package |
-| `paysignal/paysignal-spec` | The endpoint contract: webhook route, the two JSON shapes, the signals |
 | `paysignal/paysignal-demo` | A minimal app for developing the admin area locally, with sample deliveries |
 
 ## Repository structure
 
 ```
 paysignal/                      ← this repo
+├── spec/                       ← the endpoint contract: openapi.yaml
 └── repos/                      ← gitignored
-    ├── paysignal-spec/         ← a clone of paysignal/paysignal-spec
     ├── paysignal-ui/           ← a clone of paysignal/paysignal-ui
     ├── paysignal-dotnet/       ← a clone of paysignal/paysignal-dotnet
     ├── paysignal-demo/         ← a clone of paysignal/paysignal-demo
     └── paysignal-pages/        ← the paysignal site, a placeholder for now
 ```
 
-`repos/` is gitignored. The spec, each SDK and the demo are independent repos cloned into it under their
+`repos/` is gitignored. Each SDK and the demo are independent repos cloned into it under their
 GitHub names, the same layout lpdf and AuthStack use. The demo references the .NET SDK next to it by path, so
 it builds only inside this layout. An app that lives beside this folder can reference the SDKs by local path while they change, and by
 published package once they are stable.

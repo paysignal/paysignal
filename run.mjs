@@ -12,7 +12,7 @@ const USAGE = `Usage: node run.mjs <target> <command>
   ui install|build|typecheck
   ui test             the logic, in Vitest
   ui components       the elements, in Chromium (npx playwright install chromium, once)
-  spec lint           repos/paysignal-spec/openapi.yaml, with the rules in its redocly.yaml
+  spec lint           spec/openapi.yaml, with the rules in spec/redocly.yaml
   all build
   all test            what CI runs: dotnet test, ui typecheck, test and components, spec lint
 
@@ -25,7 +25,7 @@ const SOLUTION = join(DOTNET, 'PaySignal.sln');
 const PACK_PROJECT = join(DOTNET, 'src', 'PaySignal', 'PaySignal.csproj');
 const PACK_OUTPUT = join(DOTNET, 'nupkg');
 const UI = join(REPOS, 'paysignal-ui');
-const SPEC = join(REPOS, 'paysignal-spec');
+const SPEC = join(ROOT, 'spec');
 
 // Pinned, so a new Redocly release cannot change what passes.
 const REDOCLY = '@redocly/cli@2.54.3';
