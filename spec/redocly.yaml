@@ -1,0 +1,11 @@
+extends:
+  - recommended
+
+rules:
+  # The webhook route and the checkout page are anonymous by design, and the two app routes use
+  # the app's own sign-in, whatever that is. There is no scheme for this contract to name.
+  security-defined: off
+  # The checkout page is a static page: a bad link is still a 200 that says so.
+  operation-4xx-response: off
+  # Signal is not on the wire. It is the vocabulary the webhook route's description refers to.
+  no-unused-components: off
