@@ -33,7 +33,13 @@ checkout-session and portal-session routes are the app's; the SDK supplies the p
 `src/api.ts` mirrors the `CheckoutSession` and `PortalSession` shapes by hand.
 
 Nothing checks either side against this file yet. `paysignal-dotnet` and `paysignal-ui` were written to the
-same rules and are tested separately.
+same rules and are tested separately, `paysignal-dotnet` also against the recorded payloads in `fixtures/`.
+
+### Fixtures
+
+[`fixtures/`](fixtures) holds real provider payloads, recorded in the sandbox and scrubbed, each beside the
+signal it raises. An SDK in any language reads the same files and must raise the same signals; see
+[`fixtures/README.md`](fixtures/README.md).
 
 ### Linting
 
