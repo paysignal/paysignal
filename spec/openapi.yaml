@@ -56,9 +56,9 @@ paths:
         **The body is verified as received.** Providers sign the raw bytes, so the body must be
         read exactly as it arrived, never parsed and re-serialised before verification.
 
-        **The body has a size limit.** The route is anonymous, so it reads no more than a set
-        number of bytes before verifying: 256 KB unless the app sets another. A provider's event is
-        a few KB.
+        **The body has a size limit.** The route is anonymous, so it stops reading a body as soon
+        as it passes a set size, before verifying anything: 256 KB unless the app sets another. A
+        provider's event is a few KB.
 
         **A redelivery reruns every handler.** When a handler fails the route answers 500, the
         provider redelivers, and all of the signal's handlers run again, including those that had
@@ -134,8 +134,9 @@ paths:
           description: No provider with this name is registered.
         '413':
           description: |
-            The body is larger than the limit. It is read no further than that and not verified,
-            and nothing is dispatched.
+            The body is larger than the limit. Reading stopped as soon as it passed the limit, or
+            never started when `Content-Length` was already over it. The body is not verified, and
+            nothing is dispatched.
         '500':
           description: |
             Verified, but a handler failed; or the delivery failed outside the handlers, while it
