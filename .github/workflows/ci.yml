@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The spec and its fixtures only. node run.mjs all test, the local everything run, also tests the SDKs and
+# compares their frozen copies with the sources here, which needs every repo cloned under repos/. Each SDK's own
+# CI tests it on its pull requests.
+jobs:
+  spec:
+    name: Spec & fixtures
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint the spec
+        run: node run.mjs spec lint
+
+      # No fixture points at a person, and every signal in one is a Signal as openapi.yaml defines it.
+      - name: Check the fixtures
+        run: node run.mjs spec fixtures

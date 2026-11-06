@@ -1,6 +1,9 @@
 # The SDKs, the demo and the site, each in repos/ under its own name
 repos/
 
+# The fixture check's validator (package.json)
+node_modules/
+
 # Editors
 .vs/
 .vscode/

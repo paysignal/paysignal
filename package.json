@@ -1,0 +1,12 @@
+{
+    "name": "paysignal",
+    "private": true,
+    "description": "Tooling for this repo, not a package: the JSON Schema validator the fixture check uses.",
+    "license": "MIT",
+    "type": "module",
+    "devDependencies": {
+        "ajv": "^8.20.0",
+        "ajv-formats": "^3.0.1",
+        "yaml": "^2.9.1"
+    }
+}

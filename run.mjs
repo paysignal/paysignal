@@ -2,22 +2,30 @@
 //
 // A failing command stops the run and exits with its code.
 
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { differences, filesIn, sourceCommit, writeStamp } from './scripts/frozen-copy.mjs';
 import { exec, main, run, RunError } from './scripts/run-lib.mjs';
 
 const USAGE = `Usage: node run.mjs <target> <command>
 
   dotnet build|test|restore|clean
   dotnet pack         Release package into repos/paysignal-dotnet/nupkg
-  dotnet fixtures     copy spec/fixtures into repos/paysignal-dotnet/test/fixtures, the frozen copy its tests read
+  dotnet fixtures     copy spec/fixtures into repos/paysignal-dotnet/test/fixtures, the frozen copy its tests
+                      read, and stamp it
+  dotnet admin        build paysignal-ui's admin bundle into repos/paysignal-dotnet/src/PaySignal/Admin/wwwroot,
+                      the frozen copy the package serves, and stamp it
+  dotnet copies       paysignal-dotnet's two frozen copies match their sources: spec/fixtures, and the admin
+                      bundle built from paysignal-ui as it is now
   ui install|build|typecheck
   ui test             the logic, in Vitest
   ui components       the elements, in Chromium (npx playwright install chromium, once)
   spec lint           spec/openapi.yaml, with the rules in spec/redocly.yaml
-  spec fixtures       spec/fixtures holds nothing that points at a person, and the .NET copy matches it
+  spec fixtures       spec/fixtures holds nothing that points at a person, and every signal in it is one
+                      spec/openapi.yaml defines (what CI runs, with spec lint)
   all build
-  all test            what CI runs: dotnet test, ui typecheck, test and components, spec lint and fixtures
+  all test            the local everything run: dotnet test, ui typecheck, test and components, spec lint and
+                      fixtures, and dotnet copies
 
 A failing command stops the run and exits with its code.`;
 
@@ -50,28 +58,45 @@ const copyFixtures = () =>
 {
     rmSync(DOTNET_FIXTURES, { recursive: true, force: true });
     cpSync(FIXTURES, DOTNET_FIXTURES, { recursive: true });
+    writeStamp(DOTNET_FIXTURES, {
+        source: 'paysignal/paysignal spec/fixtures, copied by node run.mjs dotnet fixtures',
+        commit: sourceCommit(ROOT, ['spec/fixtures']),
+    });
     console.log(`Copied ${relative(ROOT, FIXTURES)} -> ${relative(ROOT, DOTNET_FIXTURES)}; commit the copy in paysignal-dotnet.`);
 };
 
-const filesUnder = folder => readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter(entry => entry.isFile())
-    .map(entry => relative(folder, join(entry.parentPath, entry.name)))
-    .sort();
+// The schema check's validator comes from package.json. Installed on first use, as npx installs Redocly.
+const installTools = () =>
+{
+    if (!existsSync(join(ROOT, 'node_modules', 'ajv'))) run('npm ci', { cwd: ROOT });
+};
 
 const checkFixtures = () =>
 {
     exec('node', [join(ROOT, 'scripts', 'scrub-fixtures.mjs'), '--check']);
+    installTools();
+    exec('node', [join(ROOT, 'scripts', 'check-fixture-signals.mjs')]);
+};
 
-    if (!existsSync(DOTNET)) return;
-    const ours = filesUnder(FIXTURES);
-    const theirs = existsSync(DOTNET_FIXTURES) ? filesUnder(DOTNET_FIXTURES) : [];
-    const differ = [...new Set([...ours, ...theirs])].filter(file =>
-        !ours.includes(file) || !theirs.includes(file)
-        || !readFileSync(join(FIXTURES, file)).equals(readFileSync(join(DOTNET_FIXTURES, file))));
+const compareFixtureCopy = () =>
+{
+    if (!existsSync(DOTNET_FIXTURES))
+        throw new RunError(`${relative(ROOT, DOTNET_FIXTURES)} is missing. Run node run.mjs dotnet fixtures.`, 1);
+    const differ = differences(FIXTURES, DOTNET_FIXTURES);
     if (differ.length)
         throw new RunError(`paysignal-dotnet's copy of the fixtures differs from spec/fixtures (${differ.join(', ')}). `
             + 'Run node run.mjs dotnet fixtures and commit the copy there.', 1);
-    console.log(`paysignal-dotnet's copy matches spec/fixtures (${ours.length} files).`);
+    console.log(`paysignal-dotnet's copy matches spec/fixtures (${filesIn(FIXTURES).length} files).`);
+};
+
+// The admin bundle's source is TypeScript, so its copy is compared with a fresh build of it.
+const buildAdmin = ui('npm run build:admin');
+const compareAdminCopy = ui('npm run build:admin -- --check');
+
+const compareCopies = () =>
+{
+    compareFixtureCopy();
+    compareAdminCopy();
 };
 
 const uiBuild = ui('npm run build');
@@ -87,6 +112,8 @@ await main(USAGE, {
         clean: dotnet('clean'),
         pack,
         fixtures: copyFixtures,
+        admin: buildAdmin,
+        copies: compareCopies,
     },
     ui: {
         install: ui('npm install'),
@@ -113,6 +140,7 @@ await main(USAGE, {
             uiComponents();
             specLint();
             checkFixtures();
+            compareCopies();
         },
     },
 });
