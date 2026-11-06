@@ -74,7 +74,7 @@ paths:
         | paddle | `transaction.completed` with `origin: subscription_recurring` | Renewed; needs `subscription_id` and `billing_period.ends_at` |
         | paddle | `transaction.completed` with `origin: web` or `api` | Purchased; needs `subject`, `plan` and a `signature` in `custom_data` that verifies (see Purchased) |
         | paddle | `transaction.completed` with any other `origin` | nothing: a transaction Paddle makes for an existing subscription, which carries that subscription's `custom_data` |
-        | paddle | `subscription.updated` | RenewalChanged; `willRenew` is false while `scheduled_change.action` is `cancel` |
+        | paddle | `subscription.updated` | RenewalChanged; `willRenew` is true only while `status` is `active` or `trialing` and `scheduled_change.action` is neither `cancel` nor `pause` |
         | paddle | `subscription.canceled` | Ended |
         | paddle | `adjustment.created` or `adjustment.updated` with `status: approved`, `action: refund` and `type: full` | Refunded |
         | paddle | the same with `action: chargeback`, unless `type: partial` | ChargedBack |
@@ -83,6 +83,12 @@ paths:
         Every other event, and an event missing the fields its signal needs, is answered 200 and
         raises nothing. A refund is created `pending_approval` and Paddle can still reject it, so
         only the approved update counts.
+
+        Paddle: a paused or past-due subscription raises no signal of its own. It shows only as
+        RenewalChanged with `willRenew: false`, from the `subscription.updated` Paddle sends for it.
+        It hasn't ended: access ends with Ended. A subscription cancelled at once gets a
+        `subscription.updated` with `status: canceled` at the same instant as its
+        `subscription.canceled`, in either order, and it reads as `willRenew: false`.
       security: []
       parameters:
         - name: provider
@@ -479,6 +485,10 @@ components:
         Whether a subscription will renew, as it stands now. Raised on every update the provider
         reports for the subscription, not only when the answer changes, so a handler sets state
         from it and does not act on the transition.
+
+        Providers can deliver a subscription's updates out of order, and redeliver an old one days
+        later. A handler keeps the `occurredAt` of the last one it applied for the subscription,
+        and skips one that is older.
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object
@@ -489,8 +499,11 @@ components:
             willRenew:
               type: boolean
               description: |
-                False when the customer has switched renewal off and the term is running out. The
-                subscription has not ended; Ended follows at the end of the term.
+                True only while the subscription is active or in a trial, with nothing scheduled
+                to stop it. False when the customer has switched renewal off and the term is
+                running out, while the subscription is paused or a payment is overdue, and once
+                it is cancelled. This signal never ends a subscription: Ended does. A paused or
+                overdue subscription raises no signal of its own.
 
     Ended:
       description: |
