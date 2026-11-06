@@ -321,9 +321,9 @@ paths:
       responses:
         '200':
           description: |
-            The page, always. A link with no transaction, or a page deployed without its client
-            token, with a token that has neither prefix, or with a `sandbox` that disagrees with
-            it, shows "Invalid checkout link." on the page itself.
+            The page, always. A link with no transaction, or a page deployed with an empty client
+            token, a token that has neither prefix, or a `sandbox` that disagrees with it, shows
+            "Invalid checkout link." on the page itself.
           content:
             text/html:
               schema:
