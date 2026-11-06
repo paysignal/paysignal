@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: PaySignal Endpoint Contract
-  version: 0.1.0
+  version: 0.2.0
   license:
     name: MIT
     identifier: MIT
@@ -18,13 +18,16 @@ info:
     - `POST /checkout-session` and `POST /portal-session` are the app's own routes, called by
       paysignal-ui. They need the app's sign-in and its price catalogue, so the app writes them
       and the SDK supplies the provider call behind them. Their paths are the app's choice, set
-      on each component as `endpoint`; only the request and response shapes are fixed here.
+      on each component as `endpoint`; only the request and response shapes are fixed here, and
+      that the routes take nothing but JSON.
     - `GET /` on the checkout page is a static page holding `<paysignal-checkout>` in page mode,
       which the buyer is sent to with a transaction id. Paddle only.
 
     PaySignal stores nothing. The signals under components are what an SDK hands to the app's
     handlers after a verified webhook. They are not sent over HTTP; they are defined here so every
-    SDK raises the same signal for the same event.
+    SDK raises the same signal for the same event, and writes the same JSON for it.
+
+    The admin area some SDKs serve is not part of this contract: see the README beside this file.
 
 servers:
   - url: '{baseUrl}/{prefix}'
@@ -174,22 +177,29 @@ paths:
       description: |
         Called by `<paysignal-checkout>` in button mode when the buyer presses it. The app:
 
-        1. Identifies the buyer with its own sign-in. The component sends the browser's
+        1. Refuses the request with 415 unless its `Content-Type` is `application/json`.
+        2. Identifies the buyer with its own sign-in. The component sends the browser's
            same-origin cookies, or whatever the app's `fetcher` adds (AuthStack's
            `authenticatedFetch` adds a bearer token).
-        2. Looks `plan` up in its own catalogue to find the provider's price.
-        3. Calls the SDK's create-checkout with that price, `plan`, and its own id for the buyer
+        3. Looks `plan` up in its own catalogue to find the provider's price.
+        4. Calls the SDK's create-checkout with that price, `plan`, and its own id for the buyer
            as `subject`. The SDK signs them with the app's own data (see Purchased).
-        4. Answers with a CheckoutSession.
+        5. Answers with a CheckoutSession: what the SDK's create-checkout returned, as it is. An
+           SDK's result serialises to that shape.
+
+        **JSON only.** The component always sends `Content-Type: application/json`. A form on
+        another site can post to the route with the buyer's cookies, but not with that type, so
+        refusing every other one keeps such a form from starting a checkout as the buyer.
 
         Never take a price or a subject from the request body: the browser controls it. The
         provider keeps the subject and returns it on Purchased, so it must be an opaque id, never
         an email address or a name.
 
         After a 200 the component sends the buyer to its `checkout-url` attribute with
-        `?txn_id=` (and `&product=` when its `product` attribute is set), which is the checkout
-        page below. With no `checkout-url` attribute it sends them to the returned
-        `checkout_url`. Either must be https, or http on localhost; anything else is refused.
+        `?txn_id=` set to the returned `transactionId` (and `&product=` when its `product`
+        attribute is set), which is the checkout page below. With no `checkout-url` attribute it
+        sends them to the returned `checkoutUrl`. Either must be https, or http on localhost;
+        anything else is refused.
       requestBody:
         required: true
         content:
@@ -208,6 +218,10 @@ paths:
             The buyer is not signed in to the app. The component treats it like any other
             failure; an app that sends the buyer to sign in looks for `error.status` 401 in
             `paysignal-error`.
+        '415':
+          description: |
+            The request's `Content-Type` is not `application/json`. The component never gets this;
+            a form posted from another site does.
         default:
           description: |
             Any other status is a failure. The component shows "Could not start checkout. Try
@@ -233,6 +247,11 @@ paths:
         with the URL. Renewal, cancellation, payment method and invoices are all the provider's
         portal; what the buyer does there comes back as signals.
 
+        **JSON only**, as for the checkout-session route: the app refuses the request with 415
+        unless its `Content-Type` is `application/json`, which the component always sends and a
+        form on another site can't. The route reads nothing from the body, so a framework that
+        checks the type only when it reads a JSON body doesn't check it here.
+
         The component opens a blank tab during the click, so a popup blocker allows it, then
         points that tab at `portalUrl` with its link back to the app (`opener`) cut. `portalUrl`
         must be https, or http on localhost. On any failure the component closes the tab again.
@@ -254,6 +273,10 @@ paths:
             The buyer is not signed in to the app. The component treats it like any other
             failure; an app that sends the buyer to sign in looks for `error.status` 401 in
             `paysignal-error`.
+        '415':
+          description: |
+            The request's `Content-Type` is not `application/json`. The component never gets this;
+            a form posted from another site does.
         default:
           description: |
             Any other status is a failure. The component fires `paysignal-error` with the status
@@ -276,7 +299,7 @@ paths:
       description: |
         A static page, not an API. `<paysignal-checkout>` in page mode reads the transaction from
         the query string, loads Paddle.js and opens Paddle's overlay on it. Paddle only: providers
-        that host their own page return `checkout_url` instead.
+        that host their own page return `checkoutUrl` instead.
 
         After payment the buyer is sent to the element's `return-url`, which is fixed when the
         page is deployed and never read from the query string, so the page cannot be used as an
@@ -349,14 +372,18 @@ components:
 
     CheckoutSession:
       type: object
-      required: [txn_id]
-      description: Other properties are ignored.
+      required: [transactionId]
+      description: |
+        What an SDK's create-checkout returns, serialised as it is, so the app's route can answer
+        with it unchanged. Other properties are ignored.
       properties:
-        txn_id:
+        transactionId:
           type: string
           minLength: 1
-          description: The provider's transaction (Paddle) or session (Stripe) id.
-        checkout_url:
+          description: |
+            The provider's transaction (Paddle) or session (Stripe) id. The component hands it to
+            the checkout page as `txn_id`.
+        checkoutUrl:
           type: [string, 'null']
           format: uri
           description: |
@@ -385,8 +412,11 @@ components:
         verified webhook raises at most one.
 
         Not sent over HTTP. Each SDK hands these to the app's handlers in its own language's
-        naming (the .NET SDK has a record per signal); the JSON names here are the ones a
-        language-neutral test fixture would use.
+        naming (the .NET SDK has a record per signal). Serialised, a signal is this JSON, with
+        nothing more, in every SDK: an app that queues its signals can read them back as the
+        right signal, in any language. An SDK writes `signal` first, since some readers need the
+        discriminator before the rest to pick the type. The recorded fixtures state the signal
+        each payload raises in it.
       oneOf:
         - $ref: '#/components/schemas/Purchased'
         - $ref: '#/components/schemas/Renewed'
@@ -438,6 +468,7 @@ components:
 
     PaymentRefs:
       type: object
+      additionalProperties: false
       description: |
         The provider's own identifiers for a payment. Any of them may be absent: a one-time
         purchase has no subscription, and only a refund, chargeback or reversal has an
@@ -471,6 +502,8 @@ components:
         only when that signature verifies for a price it bought. So `subject`, `plan` and `appData`
         are what the app sent, unchanged, and the payment is for the price it signed. A payment
         without a signature, or whose signature fails, raises nothing, and the log says why.
+      type: object
+      unevaluatedProperties: false
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object
@@ -507,6 +540,8 @@ components:
 
     Renewed:
       description: A recurring charge succeeded. The subscription is in `refs`; the app finds the purchase it belongs to.
+      type: object
+      unevaluatedProperties: false
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object
@@ -528,6 +563,8 @@ components:
         Providers can deliver a subscription's updates out of order, and redeliver an old one days
         later. A handler keeps the `occurredAt` of the last one it applied for the subscription,
         and skips one that is older.
+      type: object
+      unevaluatedProperties: false
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object
@@ -549,6 +586,8 @@ components:
         A subscription is over. Providers report this when the term runs out, or straight away
         when the subscription is cancelled at once; not when the customer switches renewal off,
         which is RenewalChanged.
+      type: object
+      unevaluatedProperties: false
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object
@@ -563,6 +602,8 @@ components:
         them. `refs.adjustmentId` is the refund whose delivery raised it: once the payment is given
         back in full, each of its refunds' approvals raises it, a late or repeated one included. A
         refund that leaves part of the payment raises no signal.
+      type: object
+      unevaluatedProperties: false
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object
@@ -575,6 +616,8 @@ components:
         The buyer's bank took a payment back. Raised unless the provider says the chargeback is
         for part of the charge only. What it means is the app's to decide; most treat it exactly
         as Refunded.
+      type: object
+      unevaluatedProperties: false
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object
@@ -586,6 +629,8 @@ components:
       description: |
         A chargeback was won: the money came back, so whatever ChargedBack took away can be
         restored.
+      type: object
+      unevaluatedProperties: false
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object

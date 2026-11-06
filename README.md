@@ -40,7 +40,8 @@ the webhook route and the signals, and is what a backend in another language is 
 paysignal/                      ← this repo
 ├── spec/                       ← the endpoint contract: openapi.yaml
 │   └── fixtures/               ← real provider payloads, scrubbed, each beside the signal it raises
-├── scripts/                    ← run.mjs's helpers, and scrub-fixtures.mjs, which scrubs recorded payloads
+├── scripts/                    ← run.mjs's helpers; scrub-fixtures.mjs, which scrubs recorded payloads;
+│                                 check-fixture-signals.mjs, which checks them against the spec
 └── repos/                      ← gitignored
     ├── paysignal-ui/           ← a clone of paysignal/paysignal-ui
     ├── paysignal-dotnet/       ← a clone of paysignal/paysignal-dotnet
@@ -53,8 +54,30 @@ GitHub names, the same layout lpdf and AuthStack use. The demo references the .N
 it builds only inside this layout. An app that lives beside this folder can reference the SDKs by local path while they change, and by
 published package once they are stable.
 
-`run.mjs` builds and tests across the clones from this folder: `node run.mjs all test` is what CI runs, and
-`node run.mjs dotnet|ui|spec <command>` does one part. `node run.mjs` with no arguments lists the commands.
+`run.mjs` builds and tests across the clones from this folder, and `node run.mjs dotnet|ui|spec <command>` does
+one part. `node run.mjs` with no arguments lists the commands.
+
+`node run.mjs all test` is the local "everything" run, not CI: it needs every repo cloned under `repos/`. It
+runs each SDK's tests, lints the spec, checks the fixtures, and compares each frozen copy in `paysignal-dotnet`
+with its source: the fixtures with `spec/fixtures`, and the admin page with a fresh build of it in
+`paysignal-ui`. CI is per repo. This repo's lints the spec and checks the fixtures on every pull request, and
+each SDK's runs its own tests.
+
+## What is checked against what
+
+| Check | Where it runs |
+|---|---|
+| `spec/openapi.yaml` lints clean | This repo's CI |
+| No fixture holds anything that points at a person | This repo's CI |
+| Every signal a fixture records is a `Signal` as `openapi.yaml` defines it, with no field it doesn't name | This repo's CI |
+| `paysignal-dotnet` raises the signal each fixture records, and serialises it to that JSON | `paysignal-dotnet`'s CI |
+| `paysignal-dotnet`'s `CheckoutSession` and signals serialise to the spec's names | `paysignal-dotnet`'s CI |
+| `paysignal-dotnet`'s two frozen copies are exactly what was copied: a hand-edited copy fails | `paysignal-dotnet`'s CI |
+| Those copies match their sources: a stale copy fails | `node run.mjs all test`, here |
+| `paysignal-ui` reads `CheckoutSession` and `PortalSession` as the spec names them, as the .NET SDK writes them | `paysignal-ui`'s CI |
+
+`paysignal-ui` reads the two shapes from a hand-written copy in `src/api.ts`, and nothing reads `openapi.yaml`
+there: a change to either shape changes the spec, both SDKs and their tests in one go.
 
 ---
 
