@@ -94,7 +94,8 @@ paths:
         Paddle's dashboard takes an amount for a refund and marks it `type: partial` even when the
         amount is the whole transaction, and the webhook carries neither the transaction's total nor
         its other refunds. So for an approved refund not marked `full` the SDK reads the transaction
-        (`GET /transactions/{id}?include=adjustments`, which needs the API key's `transaction.read`),
+        (`GET /transactions/{id}?include=adjustments`, which needs the API key's `transaction.read`
+        and, for the adjustments it includes, `adjustment.read`),
         and adds up its approved refunds' `totals.total`, counting the delivered refund once and as
         approved whatever the read says of it: the read can come before Paddle lists it. A read
         Paddle refuses or doesn't answer makes the route answer 500, so Paddle delivers the event
