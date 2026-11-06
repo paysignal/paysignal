@@ -38,7 +38,7 @@ export function filesIn(folder)
 /**
  * The hash of a copy's content: the SHA-256 of one line per file, `<SHA-256 of its bytes>  <path>`, the format
  * `sha256sum` prints, in the order of {@link filesIn}. From a shell in the folder:
- * `find . -type f ! -path ./frozen-copy.json ! -name .DS_Store | cut -c3- | LC_ALL=C sort | xargs sha256sum | sha256sum`.
+ * `find . -type f ! -path ./frozen-copy.json ! -name .DS_Store ! -name Thumbs.db | cut -c3- | LC_ALL=C sort | xargs sha256sum | sha256sum`.
  *
  * @param {string} folder
  * @returns {string} lowercase hex

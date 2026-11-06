@@ -299,7 +299,7 @@ paths:
       description: |
         A static page, not an API. `<paysignal-checkout>` in page mode reads the transaction from
         the query string, loads Paddle.js and opens Paddle's overlay on it. Paddle only: providers
-        that host their own page return `checkout_url` instead.
+        that host their own page return `checkoutUrl` instead.
 
         After payment the buyer is sent to the element's `return-url`, which is fixed when the
         page is deployed and never read from the query string, so the page cannot be used as an
