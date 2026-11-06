@@ -546,8 +546,9 @@ components:
       description: |
         A payment was refunded in full, and the provider has approved it: the approved refunds on
         it add up to what the buyer paid, in one refund or several, however the provider marks
-        them. `refs.adjustmentId` is the refund that completed it. A refund that leaves part of the
-        payment raises no signal.
+        them. `refs.adjustmentId` is the refund whose delivery raised it: once the payment is given
+        back in full, each of its refunds' approvals raises it, a late or repeated one included. A
+        refund that leaves part of the payment raises no signal.
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object
