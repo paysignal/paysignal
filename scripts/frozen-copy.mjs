@@ -15,8 +15,13 @@ import { capture, RunError } from './run-lib.mjs';
 /** The stamp's file name, in the copy's own folder. It is not part of what it describes. */
 export const STAMP = 'frozen-copy.json';
 
+// Files the operating system leaves in a folder opened in its file browser. Git ignores them, so they are never
+// part of a copy.
+const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db']);
+
 /**
- * Every file in a copy but its stamp, as `/`-separated paths relative to the folder, in code-unit order.
+ * Every file in a copy but its stamp and the system's own files, as `/`-separated paths relative to the folder,
+ * in code-unit order.
  *
  * @param {string} folder
  * @returns {string[]}
@@ -24,7 +29,7 @@ export const STAMP = 'frozen-copy.json';
 export function filesIn(folder)
 {
     return readdirSync(folder, { recursive: true, withFileTypes: true })
-        .filter(entry => entry.isFile())
+        .filter(entry => entry.isFile() && !SYSTEM_FILES.has(entry.name))
         .map(entry => relative(folder, join(entry.parentPath, entry.name)).split(sep).join('/'))
         .filter(path => path !== STAMP)
         .sort();
@@ -33,7 +38,7 @@ export function filesIn(folder)
 /**
  * The hash of a copy's content: the SHA-256 of one line per file, `<SHA-256 of its bytes>  <path>`, the format
  * `sha256sum` prints, in the order of {@link filesIn}. From a shell in the folder:
- * `find . -type f ! -path ./frozen-copy.json | cut -c3- | LC_ALL=C sort | xargs sha256sum | sha256sum`.
+ * `find . -type f ! -path ./frozen-copy.json ! -name .DS_Store | cut -c3- | LC_ALL=C sort | xargs sha256sum | sha256sum`.
  *
  * @param {string} folder
  * @returns {string} lowercase hex
