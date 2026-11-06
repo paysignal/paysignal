@@ -206,12 +206,14 @@ paths:
         '401':
           description: |
             The buyer is not signed in to the app. The component treats it like any other
-            failure.
+            failure; an app that sends the buyer to sign in looks for `error.status` 401 in
+            `paysignal-error`.
         default:
           description: |
             Any other status is a failure. The component shows "Could not start checkout. Try
             again.", fires `paysignal-error` with the status, and does not read the body, so the
-            app may answer with whatever error body its other routes use.
+            app may answer with whatever error body its other routes use. No answer within 20
+            seconds, the body included, is a failure too, with no status.
 
   /portal-session:
     servers:
@@ -250,18 +252,20 @@ paths:
         '401':
           description: |
             The buyer is not signed in to the app. The component treats it like any other
-            failure.
+            failure; an app that sends the buyer to sign in looks for `error.status` 401 in
+            `paysignal-error`.
         default:
           description: |
             Any other status is a failure. The component fires `paysignal-error` with the status
-            and does not read the body.
+            and does not read the body. No answer within 20 seconds, the body included, is a
+            failure too, with no status.
 
   /:
     servers:
       - url: '{checkoutPageUrl}'
         description: |
-          The page holding `<paysignal-checkout>` without `plan`. Best on an origin of its own, so
-          the provider's script never runs on the app's.
+          The page holding `<paysignal-checkout>` with `client-token` and without `plan`. Best on an
+          origin of its own, so the provider's script never runs on the app's.
         variables:
           checkoutPageUrl:
             default: http://localhost:8080
@@ -282,8 +286,13 @@ paths:
         lands on can confirm the purchase by reading the transaction, without waiting for the
         webhook.
 
-        A buyer who closes the overlay without paying is sent back a page in history, unless the
-        app cancels the `paysignal-dismissed` event.
+        Whether the checkout is in Paddle's sandbox comes from the client token's prefix, `test_`
+        or `live_`. The element's `sandbox` attribute is optional, and a page whose `sandbox`
+        disagrees with its token is refused.
+
+        A buyer who closes the overlay without paying is shown "Checkout closed." with a button
+        that opens it again. When there is a page in history to go back to, the buyer is also sent
+        back to it, unless the app cancels the `paysignal-dismissed` event.
       security: []
       parameters:
         - name: txn_id
@@ -312,8 +321,9 @@ paths:
       responses:
         '200':
           description: |
-            The page, always. A link with no transaction, or a page deployed without its client
-            token, shows "Invalid checkout link." on the page itself.
+            The page, always. A link with no transaction, or a page deployed with an empty client
+            token, a token that has neither prefix, or a `sandbox` that disagrees with it, shows
+            "Invalid checkout link." on the page itself.
           content:
             text/html:
               schema:
