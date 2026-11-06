@@ -81,12 +81,28 @@ paths:
         | paddle | `subscription.updated` | RenewalChanged; `willRenew` is true only while `status` is `active` or `trialing` and `scheduled_change.action` is neither `cancel` nor `pause` |
         | paddle | `subscription.canceled` | Ended |
         | paddle | `adjustment.created` or `adjustment.updated` with `status: approved`, `action: refund` and `type: full` | Refunded |
-        | paddle | the same with `action: chargeback`, unless `type: partial` | ChargedBack |
-        | paddle | the same with `action: chargeback_reverse` | ChargebackReversed |
+        | paddle | `adjustment.created` or `adjustment.updated` with `status: approved`, `action: refund` and any other `type`, or none | Refunded once the approved refunds on the transaction add up to what was paid, read from Paddle (see below); nothing while they leave part of it |
+        | paddle | `adjustment.created` or `adjustment.updated` with `status: approved` and `action: chargeback`, unless `type: partial` | ChargedBack |
+        | paddle | `adjustment.created` or `adjustment.updated` with `status: approved` and `action: chargeback_reverse` | ChargebackReversed |
 
         Every other event, and an event missing the fields its signal needs, is answered 200 and
         raises nothing. A refund is created `pending_approval` and Paddle can still reject it, so
         only the approved update counts.
+
+        Paddle: a refund counts as full once the approved refunds on its transaction, in one
+        refund or several, add up to what the buyer paid, the transaction's
+        `details.totals.grand_total`. Paddle's dashboard takes an amount for a refund and marks
+        it `type: partial` even when the amount is the whole transaction, and the webhook
+        carries neither the transaction's total nor its other refunds. So for an approved refund
+        not marked `full` the SDK reads the transaction
+        (`GET /transactions/{id}?include=adjustments`, which needs the API key's
+        `transaction.read` and, for the adjustments it includes, `adjustment.read`), and adds up
+        its approved refunds' `totals.total`, counting the delivered refund once and as approved
+        whatever the read says of it: the read can come before Paddle lists it. A read Paddle
+        refuses, doesn't answer, or answers without the transaction's
+        `details.totals.grand_total` makes the route answer 500, so Paddle delivers the event
+        again. A transaction Paddle doesn't find, as for a simulated event's demo ids, is
+        answered 200 and raises nothing, since a redelivery would find nothing either.
 
         Paddle: a paused or past-due subscription raises no signal of its own. It shows only as
         RenewalChanged with `willRenew: false`, from the `subscription.updated` Paddle sends for it.
@@ -140,7 +156,9 @@ paths:
         '500':
           description: |
             Verified, but a handler failed; or the delivery failed outside the handlers, while it
-            was read or dispatched. The provider redelivers the event.
+            was read or dispatched, as when a read from the provider the event needs is refused,
+            not answered, or answered with something the SDK can't use. The provider redelivers
+            the event.
 
   /checkout-session:
     servers:
@@ -530,8 +548,11 @@ components:
 
     Refunded:
       description: |
-        A payment was refunded in full, and the provider has approved it. A partial refund is a
-        correction to part of a charge and raises no signal.
+        A payment was refunded in full, and the provider has approved it: the approved refunds on
+        it add up to what the buyer paid, in one refund or several, however the provider marks
+        them. `refs.adjustmentId` is the refund whose delivery raised it: once the payment is given
+        back in full, each of its refunds' approvals raises it, a late or repeated one included. A
+        refund that leaves part of the payment raises no signal.
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object
