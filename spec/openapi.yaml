@@ -72,7 +72,8 @@ paths:
         | Provider | Event | Signal |
         |---|---|---|
         | paddle | `transaction.completed` with `origin: subscription_recurring` | Renewed; needs `subscription_id` and `billing_period.ends_at` |
-        | paddle | `transaction.completed` with any other `origin` | Purchased; needs `subject` and `plan` in `custom_data` |
+        | paddle | `transaction.completed` with `origin: web` or `api` | Purchased; needs `subject`, `plan` and a `signature` in `custom_data` that verifies (see Purchased) |
+        | paddle | `transaction.completed` with any other `origin` | nothing: a transaction Paddle makes for an existing subscription, which carries that subscription's `custom_data` |
         | paddle | `subscription.updated` | RenewalChanged; `willRenew` is false while `scheduled_change.action` is `cancel` |
         | paddle | `subscription.canceled` | Ended |
         | paddle | `adjustment.created` or `adjustment.updated` with `status: approved`, `action: refund` and `type: full` | Refunded |
@@ -143,7 +144,7 @@ paths:
            `authenticatedFetch` adds a bearer token).
         2. Looks `plan` up in its own catalogue to find the provider's price.
         3. Calls the SDK's create-checkout with that price, `plan`, and its own id for the buyer
-           as `subject`.
+           as `subject`. The SDK signs them with the app's own data (see Purchased).
         4. Answers with a CheckoutSession.
 
         Never take a price or a subject from the request body: the browser controls it. The
@@ -415,12 +416,20 @@ components:
       description: |
         A first payment landed for a checkout the app started. The only signal that carries who
         the purchase is for: later signals identify it by `refs` alone, and the app looks the rest
-        up in its own records. Raised only for the app's own checkouts; a transaction without the
-        `subject` and `plan` the SDK stamped on it at checkout raises nothing.
+        up in its own records.
+
+        Raised only for a checkout the app's server signed. A buyer can open a checkout in the
+        browser with the provider's public client token, for any price and with any custom data,
+        so the SDK's create-checkout stamps `subject`, `plan` and a `signature` into the
+        provider's custom data: an HMAC-SHA256, keyed with a secret of the app's own, over the
+        price, the subject, the plan and every app data key and value. A payment raises Purchased
+        only when that signature verifies for a price it bought. So `subject`, `plan` and `appData`
+        are what the app sent, unchanged, and the payment is for the price it signed. A payment
+        without a signature, or whose signature fails, raises nothing, and the log says why.
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object
-          required: [subject, plan, appData]
+          required: [subject, plan, appData, priceIds]
           properties:
             signal:
               const: Purchased
@@ -436,7 +445,14 @@ components:
                 type: string
               description: |
                 Every other string key/value the app sent with the checkout, returned untouched.
-                The keys `subject` and `plan` are reserved.
+                The keys `subject`, `plan` and `signature` are reserved.
+            priceIds:
+              type: array
+              items:
+                type: string
+              description: |
+                The provider's ids for every price the payment bought, the one the checkout was
+                signed for among them, so the app can check the plan against what was paid for.
             termEndsAt:
               type: [string, 'null']
               format: date-time
