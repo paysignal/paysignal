@@ -39,6 +39,8 @@ the webhook route and the signals, and is what a backend in another language is 
 ```
 paysignal/                      ← this repo
 ├── spec/                       ← the endpoint contract: openapi.yaml
+│   └── fixtures/               ← real provider payloads, scrubbed, each beside the signal it raises
+├── scripts/                    ← run.mjs's helpers, and scrub-fixtures.mjs, which scrubs recorded payloads
 └── repos/                      ← gitignored
     ├── paysignal-ui/           ← a clone of paysignal/paysignal-ui
     ├── paysignal-dotnet/       ← a clone of paysignal/paysignal-dotnet
