@@ -56,6 +56,10 @@ paths:
         **The body is verified as received.** Providers sign the raw bytes, so the body must be
         read exactly as it arrived, never parsed and re-serialised before verification.
 
+        **The body has a size limit.** The route is anonymous, so it reads no more than a set
+        number of bytes before verifying: 256 KB unless the app sets another. A provider's event is
+        a few KB.
+
         **A redelivery reruns every handler.** When a handler fails the route answers 500, the
         provider redelivers, and all of the signal's handlers run again, including those that had
         succeeded. Handlers must be idempotent; `eventId` on the signal is there to dedupe on.
@@ -128,8 +132,14 @@ paths:
             only place the failure shows.
         '404':
           description: No provider with this name is registered.
+        '413':
+          description: |
+            The body is larger than the limit. It is read no further than that and not verified,
+            and nothing is dispatched.
         '500':
-          description: Verified, but a handler failed. The provider redelivers the event.
+          description: |
+            Verified, but a handler failed; or the delivery failed outside the handlers, while it
+            was read or dispatched. The provider redelivers the event.
 
   /checkout-session:
     servers:
