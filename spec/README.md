@@ -12,9 +12,9 @@ whatever language it is written in.
 | Route | Served by | Called by |
 |-------|-----------|-----------|
 | `POST /{prefix}/webhook/{provider}` | the backend SDK | the payment provider |
-| `POST /checkout-session` | the app (the path is its own) | `<paysignal-checkout>` in button mode |
-| `POST /portal-session` | the app (the path is its own) | `<paysignal-manage>` |
-| `GET /` on the checkout page | a static page with `<paysignal-checkout>` in page mode | the buyer's browser, sent there after checkout-session |
+| `POST /checkout-session` | the app (the path is its own) | `<paysignal-buy>` |
+| `POST /portal-session` | the app (the path is its own) | `<paysignal-portal>` |
+| `GET /` on the checkout page | a static page with `<paysignal-checkout>` | the buyer's browser, sent there after checkout-session |
 
 The signals (`Purchased`, `Renewed`, `RenewalChanged`, `Ended`, `Refunded`, `ChargedBack`,
 `ChargebackReversed`) are schemas under `components`. They are not sent over HTTP: they are what an SDK hands to

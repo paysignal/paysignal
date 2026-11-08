@@ -1,6 +1,6 @@
 # PaySignal
 
-PaySignal is a backend library for payment integration, handling payment events and actions.
+PaySignal is a library for payment integration, handling payment events and actions.
 
 PaySignal runs in your infrastructure and stores nothing by default.
 Payment data passes only between your app and your payment provider.
