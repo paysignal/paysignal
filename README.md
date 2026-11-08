@@ -81,7 +81,7 @@ The settings go in `appsettings.json`, under `PaySignal`:
 
 `ApiUrl` is `https://sandbox-api.paddle.com` for the sandbox. `CheckoutSigningKey` is a long random secret of your
 own, such as `openssl rand -base64 32`. The
-[configuration docs](https://paysignal.github.io/pages/docs/dotnet/configuration/) cover the rest.
+[configuration docs](https://paysignal.dev/docs/dotnet/configuration/) cover the rest.
 
 Register the provider and a handler for each signal your app acts on:
 
@@ -188,8 +188,8 @@ In the buyer's account settings, once they have bought:
 |---|---|
 | `endpoint` | The portal route of your own app. It calls `CreatePortalSessionAsync` and answers `{ portalUrl }`, which the element opens in a new tab |
 
-The [ASP.NET Core docs](https://paysignal.github.io/pages/docs/dotnet/routes/) have both routes, and the
-[UI docs](https://paysignal.github.io/pages/docs/ui/overview/) cover the elements, the checkout page and its
+The [ASP.NET Core docs](https://paysignal.dev/docs/dotnet/routes/) have both routes, and the
+[UI docs](https://paysignal.dev/docs/ui/overview/) cover the elements, the checkout page and its
 Content-Security-Policy.
 
 ## Admin area
@@ -219,8 +219,12 @@ builder.Services
 every customer. The delivery log is the one thing PaySignal stores, in a DynamoDB table you create (`pk` and `sk`
 strings, time to live on `expiresAt`); entries expire after 90 days. Without a store, the page opens and says the
 log is off. `<paysignal-admin>` is a link to the page for your own admin. The
-[admin docs](https://paysignal.github.io/pages/docs/dotnet/admin/) have the rest.
+[admin docs](https://paysignal.dev/docs/dotnet/admin/) have the rest.
 
-## License
+## Docs
 
-[MIT](LICENSE)
+[paysignal.dev/docs](https://paysignal.dev/docs/)
+
+---
+
+Licensed under the MIT License. See [LICENSE](LICENSE) for full terms.
