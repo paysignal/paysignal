@@ -20,7 +20,7 @@ info:
       and the SDK supplies the provider call behind them. Their paths are the app's choice, set
       on each component as `endpoint`; only the request and response shapes are fixed here, and
       that the routes take nothing but JSON.
-    - `GET /` on the checkout page is a static page holding `<paysignal-checkout>` in page mode,
+    - `GET /` on the checkout page is a static page holding `<paysignal-checkout>`,
       which the buyer is sent to with a transaction id. Paddle only.
 
     PaySignal stores nothing. The signals under components are what an SDK hands to the app's
@@ -79,7 +79,7 @@ paths:
         | Provider | Event | Signal |
         |---|---|---|
         | paddle | `transaction.completed` with `origin: subscription_recurring` | Renewed; needs `subscription_id` and `billing_period.ends_at` |
-        | paddle | `transaction.completed` with `origin: web` or `api` | Purchased; needs `subject`, `plan` and a `signature` in `custom_data` that verifies (see Purchased) |
+        | paddle | `transaction.completed` with `origin: web` or `api` | Purchased; needs `subject`, `item` and a `signature` in `custom_data` that verifies (see Purchased) |
         | paddle | `transaction.completed` with any other `origin` | nothing: a transaction Paddle makes for an existing subscription, which carries that subscription's `custom_data` |
         | paddle | `subscription.updated` | RenewalChanged; `willRenew` is true only while `status` is `active` or `trialing` and `scheduled_change.action` is neither `cancel` nor `pause` |
         | paddle | `subscription.canceled` | Ended |
@@ -175,14 +175,14 @@ paths:
       operationId: createCheckoutSession
       summary: Start a checkout (the app's route)
       description: |
-        Called by `<paysignal-checkout>` in button mode when the buyer presses it. The app:
+        Called by `<paysignal-buy>` when the buyer presses it. The app:
 
         1. Refuses the request with 415 unless its `Content-Type` is `application/json`.
         2. Identifies the buyer with its own sign-in. The component sends the browser's
            same-origin cookies, or whatever the app's `fetcher` adds (AuthStack's
            `authenticatedFetch` adds a bearer token).
-        3. Looks `plan` up in its own catalogue to find the provider's price.
-        4. Calls the SDK's create-checkout with that price, `plan`, and its own id for the buyer
+        3. Looks `item` up in its own catalogue to find the provider's price.
+        4. Calls the SDK's create-checkout with that price, `item`, and its own id for the buyer
            as `subject`. The SDK signs them with the app's own data (see Purchased).
         5. Answers with a CheckoutSession: what the SDK's create-checkout returned, as it is. An
            SDK's result serialises to that shape.
@@ -241,7 +241,7 @@ paths:
       operationId: createPortalSession
       summary: Open the provider's customer portal (the app's route)
       description: |
-        Called by `<paysignal-manage>` when the buyer presses it. The app identifies the buyer
+        Called by `<paysignal-portal>` when the buyer presses it. The app identifies the buyer
         with its own sign-in, finds the provider's customer id it saved when it handled their
         Purchased signal (`refs.customerId`), calls the SDK's customer-portal call, and answers
         with the URL. Renewal, cancellation, payment method and invoices are all the provider's
@@ -287,7 +287,7 @@ paths:
     servers:
       - url: '{checkoutPageUrl}'
         description: |
-          The page holding `<paysignal-checkout>` with `client-token` and without `plan`. Best on an
+          The page holding `<paysignal-checkout>` with `client-token`. Best on an
           origin of its own, so the provider's script never runs on the app's.
         variables:
           checkoutPageUrl:
@@ -297,7 +297,7 @@ paths:
       operationId: openCheckoutPage
       summary: The checkout page (Paddle)
       description: |
-        A static page, not an API. `<paysignal-checkout>` in page mode reads the transaction from
+        A static page, not an API. `<paysignal-checkout>` reads the transaction from
         the query string, loads Paddle.js and opens Paddle's overlay on it. Paddle only: providers
         that host their own page return `checkoutUrl` instead.
 
@@ -358,16 +358,16 @@ components:
 
     CheckoutSessionRequest:
       type: object
-      required: [plan]
+      required: [item]
       description: |
-        `{ ...body, plan }`: the element's `body` property, if set, with `plan` added. Everything
+        `{ ...body, item }`: the element's `body` property, if set, with `item` added. Everything
         else in it is the app's own; no PaySignal SDK reads it.
       properties:
-        plan:
+        item:
           type: string
           description: |
-            The app's own id for what is being bought, from the element's `plan` attribute. It
-            replaces any `plan` in `body`, since it is what the button says it buys.
+            The app's own id for what is being bought, from the element's `item` attribute. It
+            replaces any `item` in `body`, since it is what the button says it buys.
       additionalProperties: true
 
     CheckoutSession:
@@ -496,10 +496,10 @@ components:
 
         Raised only for a checkout the app's server signed. A buyer can open a checkout in the
         browser with the provider's public client token, for any price and with any custom data,
-        so the SDK's create-checkout stamps `subject`, `plan` and a `signature` into the
+        so the SDK's create-checkout stamps `subject`, `item` and a `signature` into the
         provider's custom data: an HMAC-SHA256, keyed with a secret of the app's own, over the
-        price, the subject, the plan and every app data key and value. A payment raises Purchased
-        only when that signature verifies for a price it bought. So `subject`, `plan` and `appData`
+        price, the subject, the item and every app data key and value. A payment raises Purchased
+        only when that signature verifies for a price it bought. So `subject`, `item` and `appData`
         are what the app sent, unchanged, and the payment is for the price it signed. A payment
         without a signature, or whose signature fails, raises nothing, and the log says why.
       type: object
@@ -507,14 +507,14 @@ components:
       allOf:
         - $ref: '#/components/schemas/SignalBase'
         - type: object
-          required: [subject, plan, appData, priceIds]
+          required: [subject, item, appData, priceIds]
           properties:
             signal:
               const: Purchased
             subject:
               type: string
               description: The app's own id for the buyer, as passed to create-checkout.
-            plan:
+            item:
               type: string
               description: The app's own id for what was bought.
             appData:
@@ -523,14 +523,14 @@ components:
                 type: string
               description: |
                 Every other string key/value the app sent with the checkout, returned untouched.
-                The keys `subject`, `plan` and `signature` are reserved.
+                The keys `subject`, `item` and `signature` are reserved.
             priceIds:
               type: array
               items:
                 type: string
               description: |
                 The provider's ids for every price the payment bought, the one the checkout was
-                signed for among them, so the app can check the plan against what was paid for.
+                signed for among them, so the app can check the item against what was paid for.
             termEndsAt:
               type: [string, 'null']
               format: date-time

@@ -41,7 +41,7 @@ const PADDLE = {
         region: null,
     },
     // custom_data is the app's. PaySignal's subject is the app's id for the buyer; an id-shaped value beside it
-    // is the app's id for something of the buyer's. Words such as the plan are kept.
+    // is the app's id for something of the buyer's. Words such as the item are kept.
     customDataKey: 'custom_data',
     subjectKey: 'subject',
 };
