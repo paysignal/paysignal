@@ -89,15 +89,33 @@ const STRIPE = {
         address_city: 'scrubbed',
         address_state: null,
         address_zip: '00000',
-        // A legacy bank account's holder.
+        // A legacy bank account's holder, and what a legacy Source holds of the buyer's: the owner as verified, a
+        // debit's mandate, the account a credit transfer is paid into or refunded to, and Klarna's names.
         account_holder_name: 'scrubbed',
+        verified_email: 'buyer@example.com',
+        verified_phone: null,
+        mandate_reference: 'scrubbed',
+        account_number: 'scrubbed',
+        iban: 'scrubbed',
+        refund_account_number: 'scrubbed',
+        refund_iban: 'scrubbed',
+        refund_account_holder_name: 'scrubbed',
+        refund_account_holder_address_line1: 'scrubbed',
+        refund_account_holder_address_line2: null,
+        refund_account_holder_address_city: 'scrubbed',
+        refund_account_holder_address_postal_code: '00000',
+        refund_account_holder_address_state: null,
+        first_name: 'scrubbed',
+        last_name: 'scrubbed',
+        shipping_first_name: 'scrubbed',
+        shipping_last_name: 'scrubbed',
         client_secret: 'scrubbed',
     },
     // The objects whose `name` is a person's, and the buyer's tax ids, whose `value` is the number.
     personObjects: ['billing_details', 'customer_details', 'shipping', 'shipping_details', 'customer_shipping', 'owner', 'tax_ids', 'customer_tax_ids'],
     // Objects that are the buyer's wherever they sit, by their `object`: a Customer, and the legacy payment
-    // sources its `sources` list holds (a Card, whose `name` is the holder's, a bank account and a Source). Their
-    // own id is the buyer's too.
+    // sources its `sources` list holds (a Card, a bank account and a Source). Everything inside one is the
+    // buyer's too: its own id, and the `name` and `value` of any object nested in it, such as a Source's card.
     personTypes: ['customer', 'card', 'bank_account', 'source'],
     personFields: ['name', 'value'],
     // metadata is the app's, like Paddle's custom_data, and client_reference_id is the subject PaySignal sends.
@@ -117,8 +135,8 @@ class ScrubError extends Error {}
 
 /**
  * Whether `child`, under `key`, describes a person: an object named in personObjects, or a Stripe list inside a
- * person's object, such as a Customer's `tax_ids` or `sources`, with the items in its `data`. personTypes are
- * seen on entering them.
+ * person's object, with the items in its `data`. Inside personTypes everything does, which the scrub and the check
+ * carry down themselves.
  */
 function describesPerson(parent, key, child, inPerson)
 {
@@ -216,22 +234,24 @@ function scrubPaddle(node, replaced, inCustomData = false)
  * @param {Map<string, string>} replaced real value -> made-up value, shared by every payload in the run
  * @param {boolean} inCustomData inside the app's metadata
  * @param {boolean} inPerson inside an object that describes a person, whose `name` and `value` are theirs
+ * @param {boolean} inPersonType anywhere inside one of personTypes
  */
-function scrubStripe(node, replaced, inCustomData = false, inPerson = false)
+function scrubStripe(node, replaced, inCustomData = false, inPerson = false, inPersonType = false)
 {
     if (Array.isArray(node))
     {
-        node.forEach(item => scrubStripe(item, replaced, inCustomData, inPerson));
+        node.forEach(item => scrubStripe(item, replaced, inCustomData, inPerson, inPersonType));
         return;
     }
     if (node === null || typeof node !== 'object') return;
-    if (STRIPE.personTypes.includes(node.object)) inPerson = true;
+    if (STRIPE.personTypes.includes(node.object)) inPersonType = true;
+    if (inPersonType) inPerson = true;
 
     for (const [key, value] of Object.entries(node))
     {
         if (value !== null && typeof value === 'object')
         {
-            scrubStripe(value, replaced, inCustomData || key === STRIPE.customDataKey, describesPerson(node, key, value, inPerson));
+            scrubStripe(value, replaced, inCustomData || key === STRIPE.customDataKey, describesPerson(node, key, value, inPerson), inPersonType);
             continue;
         }
         if (key in STRIPE.fixedValues && value !== null)
@@ -298,15 +318,16 @@ function findingsIn(file)
     const fixedValues = stripe ? STRIPE.fixedValues : PADDLE.fixedValues;
     const personIdKeys = stripe ? [...STRIPE.stripeIds, ...STRIPE.fingerprints, 'client_reference_id'] : [...PADDLE.paddleIds, ...PADDLE.uuids];
 
-    const visit = (node, path, inCustomData, inPerson) =>
+    const visit = (node, path, inCustomData, inPerson, inPersonType) =>
     {
         if (Array.isArray(node))
         {
-            node.forEach((item, i) => visit(item, `${path}[${i}]`, inCustomData, inPerson));
+            node.forEach((item, i) => visit(item, `${path}[${i}]`, inCustomData, inPerson, inPersonType));
             return;
         }
         if (node === null || typeof node !== 'object') return;
-        if (stripe && STRIPE.personTypes.includes(node.object)) inPerson = true;
+        if (stripe && STRIPE.personTypes.includes(node.object)) inPersonType = true;
+        if (inPersonType) inPerson = true;
 
         for (const [key, value] of Object.entries(node))
         {
@@ -315,7 +336,7 @@ function findingsIn(file)
             {
                 // A signal's appData is the custom_data or metadata it came from.
                 visit(value, at, inCustomData || key === PADDLE.customDataKey || key === STRIPE.customDataKey || key === 'appData',
-                    stripe && describesPerson(node, key, value, inPerson));
+                    stripe && describesPerson(node, key, value, inPerson), inPersonType);
                 continue;
             }
             if (key in fixedValues && value !== null && value !== fixedValues[key])
@@ -342,7 +363,7 @@ function findingsIn(file)
 
     try
     {
-        visit(JSON.parse(text), '$', false, false);
+        visit(JSON.parse(text), '$', false, false, false);
     }
     catch (error)
     {
