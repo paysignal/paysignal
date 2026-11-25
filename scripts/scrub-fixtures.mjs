@@ -62,6 +62,9 @@ const STRIPE = {
         receipt_email: 'buyer@example.com',
         customer_email_address: 'buyer@example.com',
         customer_name: 'scrubbed',
+        business_name: 'scrubbed',
+        individual_name: 'scrubbed',
+        tax_id: 'scrubbed',
         billing_address: 'scrubbed',
         shipping_address: 'scrubbed',
         customer_purchase_ip: null,
@@ -78,8 +81,9 @@ const STRIPE = {
         state: null,
         client_secret: 'scrubbed',
     },
-    // The objects whose `name` is a person's.
-    personObjects: ['billing_details', 'customer_details', 'shipping', 'shipping_details', 'customer_shipping', 'owner'],
+    // The objects whose `name` is a person's, and the buyer's tax ids, whose `value` is the number.
+    personObjects: ['billing_details', 'customer_details', 'shipping', 'shipping_details', 'customer_shipping', 'owner', 'tax_ids', 'customer_tax_ids'],
+    personFields: ['name', 'value'],
     // metadata is the app's, like Paddle's custom_data, and client_reference_id is the subject PaySignal sends.
     customDataKey: 'metadata',
     subjectKeys: ['subject', 'client_reference_id'],
@@ -207,7 +211,7 @@ function scrubStripe(node, replaced, inCustomData = false, inPerson = false)
             node[key] = STRIPE.fixedValues[key];
             continue;
         }
-        if (inPerson && key === 'name' && value !== null)
+        if (inPerson && STRIPE.personFields.includes(key) && value !== null)
         {
             node[key] = 'scrubbed';
             continue;
@@ -286,7 +290,7 @@ function findingsIn(file)
             }
             if (key in fixedValues && value !== null && value !== fixedValues[key])
                 findings.push(`${at} is not scrubbed`);
-            if (inPerson && key === 'name' && value !== null && value !== 'scrubbed')
+            if (inPerson && STRIPE.personFields.includes(key) && value !== null && value !== 'scrubbed')
                 findings.push(`${at} is not scrubbed`);
             if (typeof value !== 'string') continue;
 
