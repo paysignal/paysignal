@@ -83,19 +83,22 @@ const STRIPE = {
         city: 'scrubbed',
         postal_code: '00000',
         state: null,
-        // A legacy Card's own address fields.
+        // A legacy Card's own address.
         address_line1: 'scrubbed',
         address_line2: null,
         address_city: 'scrubbed',
         address_state: null,
         address_zip: '00000',
+        // A legacy bank account's holder.
+        account_holder_name: 'scrubbed',
         client_secret: 'scrubbed',
     },
     // The objects whose `name` is a person's, and the buyer's tax ids, whose `value` is the number.
     personObjects: ['billing_details', 'customer_details', 'shipping', 'shipping_details', 'customer_shipping', 'owner', 'tax_ids', 'customer_tax_ids'],
-    // Objects that are the buyer's wherever they sit, by their `object`: a Customer, and a legacy Card, whose
-    // `name` is the holder's. Their own id is the buyer's too.
-    personTypes: ['customer', 'card'],
+    // Objects that are the buyer's wherever they sit, by their `object`: a Customer, and the legacy payment
+    // sources its `sources` list holds (a Card, whose `name` is the holder's, a bank account and a Source). Their
+    // own id is the buyer's too.
+    personTypes: ['customer', 'card', 'bank_account', 'source'],
     personFields: ['name', 'value'],
     // metadata is the app's, like Paddle's custom_data, and client_reference_id is the subject PaySignal sends.
     customDataKey: 'metadata',
