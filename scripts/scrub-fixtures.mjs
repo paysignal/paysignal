@@ -48,7 +48,8 @@ const PADDLE = {
 };
 
 // Stripe: the same, by key. Stripe names the buyer's things alike in every object, so a key means one thing
-// wherever it appears, except `name`, which is a person's only inside the objects that describe one.
+// wherever it appears, except `name` and `value`, which are a person's only inside the objects that describe one
+// or hold their tax ids.
 const STRIPE = {
     // Stripe ids of the buyer and their saved payment details: prefix, underscore, then letters and digits.
     stripeIds: ['customer', 'payment_method', 'default_payment_method', 'mandate'],
@@ -65,6 +66,9 @@ const STRIPE = {
         business_name: 'scrubbed',
         individual_name: 'scrubbed',
         tax_id: 'scrubbed',
+        // A tax id's verification: the name and address the tax authority holds for the number.
+        verified_name: 'scrubbed',
+        verified_address: 'scrubbed',
         billing_address: 'scrubbed',
         shipping_address: 'scrubbed',
         customer_purchase_ip: null,
@@ -81,7 +85,8 @@ const STRIPE = {
         state: null,
         client_secret: 'scrubbed',
     },
-    // The objects whose `name` is a person's, and the buyer's tax ids, whose `value` is the number.
+    // The objects whose `name` is a person's, and the buyer's tax ids, whose `value` is the number. A Customer
+    // object is one too, and so is the `data` of a list inside one, such as a Customer's `tax_ids`.
     personObjects: ['billing_details', 'customer_details', 'shipping', 'shipping_details', 'customer_shipping', 'owner', 'tax_ids', 'customer_tax_ids'],
     personFields: ['name', 'value'],
     // metadata is the app's, like Paddle's custom_data, and client_reference_id is the subject PaySignal sends.
@@ -98,6 +103,15 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}T/;
 const ALLOWED_HOSTS = new Set(['example.com', 'checkout.example.com']);
 
 class ScrubError extends Error {}
+
+/**
+ * Whether what is under `key` describes a person: one named in personObjects, or the `data` of a Stripe list
+ * inside one. A Customer object describes one wherever it sits, which the scrub and the check see on entering it.
+ */
+function describesPerson(parent, key, inPerson)
+{
+    return STRIPE.personObjects.includes(key) || (inPerson && key === 'data' && parent.object === 'list');
+}
 
 /** A made-up value of the same shape as a real one, the same each time for the same real one. */
 function madeUp(kind, real)
@@ -188,7 +202,7 @@ function scrubPaddle(node, replaced, inCustomData = false)
  * @param {unknown} node
  * @param {Map<string, string>} replaced real value -> made-up value, shared by every payload in the run
  * @param {boolean} inCustomData inside the app's metadata
- * @param {boolean} inPerson inside an object that describes a person, whose `name` is theirs
+ * @param {boolean} inPerson inside an object that describes a person, whose `name` and `value` are theirs
  */
 function scrubStripe(node, replaced, inCustomData = false, inPerson = false)
 {
@@ -198,12 +212,13 @@ function scrubStripe(node, replaced, inCustomData = false, inPerson = false)
         return;
     }
     if (node === null || typeof node !== 'object') return;
+    if (node.object === 'customer') inPerson = true;
 
     for (const [key, value] of Object.entries(node))
     {
         if (value !== null && typeof value === 'object')
         {
-            scrubStripe(value, replaced, inCustomData || key === STRIPE.customDataKey, STRIPE.personObjects.includes(key));
+            scrubStripe(value, replaced, inCustomData || key === STRIPE.customDataKey, describesPerson(node, key, inPerson));
             continue;
         }
         if (key in STRIPE.fixedValues && value !== null)
@@ -219,7 +234,9 @@ function scrubStripe(node, replaced, inCustomData = false, inPerson = false)
         if (typeof value !== 'string' || value === '') continue;
 
         let kind = null;
-        if (STRIPE.stripeIds.includes(key) && value.includes('_')) kind = 'stripe-id';
+        // A Customer's own id is the buyer's, like the customer key that points at it.
+        if ((STRIPE.stripeIds.includes(key) || (key === 'id' && node.object === 'customer')) && value.includes('_'))
+            kind = 'stripe-id';
         else if (STRIPE.fingerprints.includes(key)) kind = 'fingerprint';
         else if (STRIPE.networkNumbers.includes(key) && NETWORK_NUMBER.test(value)) kind = 'network-number';
         else if (STRIPE.subjectKeys.includes(key) && (inCustomData || key === 'client_reference_id')) kind = 'subject';
@@ -277,6 +294,7 @@ function findingsIn(file)
             return;
         }
         if (node === null || typeof node !== 'object') return;
+        if (stripe && node.object === 'customer') inPerson = true;
 
         for (const [key, value] of Object.entries(node))
         {
@@ -285,7 +303,7 @@ function findingsIn(file)
             {
                 // A signal's appData is the custom_data or metadata it came from.
                 visit(value, at, inCustomData || key === PADDLE.customDataKey || key === STRIPE.customDataKey || key === 'appData',
-                    stripe && STRIPE.personObjects.includes(key));
+                    stripe && describesPerson(node, key, inPerson));
                 continue;
             }
             if (key in fixedValues && value !== null && value !== fixedValues[key])
@@ -299,6 +317,7 @@ function findingsIn(file)
             // The subject and customerId keys are a signal's, which repeats the payload's.
             const pointsAtPerson = personIdKeys.includes(key)
                 || key === PADDLE.subjectKey || key === 'customerId'
+                || (stripe && key === 'id' && node.object === 'customer')
                 || (inCustomData && (UUID.test(value) || HEX_ID.test(value)));
             if (pointsAtPerson && !madeUpValue) findings.push(`${at} holds a real id`);
             if (value.includes('@') && !value.endsWith('@example.com')) findings.push(`${at} holds an email address`);
