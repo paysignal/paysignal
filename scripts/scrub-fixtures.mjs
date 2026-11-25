@@ -113,10 +113,11 @@ const STRIPE = {
     },
     // The objects whose `name` is a person's, and the buyer's tax ids, whose `value` is the number.
     personObjects: ['billing_details', 'customer_details', 'shipping', 'shipping_details', 'customer_shipping', 'owner', 'tax_ids', 'customer_tax_ids'],
-    // Objects that are the buyer's wherever they sit, by their `object`: a Customer, and the legacy payment
-    // sources its `sources` list holds (a Card, a bank account and a Source). Everything inside one is the
-    // buyer's too: its own id, and the `name` and `value` of any object nested in it, such as a Source's card.
-    personTypes: ['customer', 'card', 'bank_account', 'source'],
+    // Objects that are the buyer's wherever they sit, by their `object`: a Customer, a tax id, and the legacy
+    // payment sources a Customer's `sources` list holds (a Card, a bank account and a Source). Everything inside
+    // one is the buyer's too: its own id, and the `name` and `value` of any object nested in it, such as a
+    // Source's card.
+    personTypes: ['customer', 'tax_id', 'card', 'bank_account', 'source'],
     personFields: ['name', 'value'],
     // metadata is the app's, like Paddle's custom_data, and client_reference_id is the subject PaySignal sends.
     customDataKey: 'metadata',
@@ -124,6 +125,9 @@ const STRIPE = {
 };
 
 const NETWORK_NUMBER = /^\d{8,}$/;
+// The id of a buyer's saved card, bank account or Source, or of a tax id, under whatever key holds it, such as a
+// 3D Secure Source's `card`.
+const SAVED_DETAIL_ID = /^(card|ba|src|txi)_1[A-Za-z0-9]{8,}$/;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HEX_ID = /^[0-9a-f]{24,}$/i;
@@ -269,6 +273,7 @@ function scrubStripe(node, replaced, inCustomData = false, inPerson = false, inP
         let kind = null;
         if ((STRIPE.stripeIds.includes(key) || (key === 'id' && STRIPE.personTypes.includes(node.object))) && value.includes('_'))
             kind = 'stripe-id';
+        else if (SAVED_DETAIL_ID.test(value)) kind = 'stripe-id';
         else if (STRIPE.fingerprints.includes(key)) kind = 'fingerprint';
         else if (STRIPE.networkNumbers.includes(key) && NETWORK_NUMBER.test(value)) kind = 'network-number';
         else if (STRIPE.subjectKeys.includes(key) && (inCustomData || key === 'client_reference_id')) kind = 'subject';
@@ -351,6 +356,7 @@ function findingsIn(file)
             const pointsAtPerson = personIdKeys.includes(key)
                 || key === PADDLE.subjectKey || key === 'customerId'
                 || (stripe && key === 'id' && STRIPE.personTypes.includes(node.object))
+                || (stripe && SAVED_DETAIL_ID.test(value))
                 || (inCustomData && (UUID.test(value) || HEX_ID.test(value)));
             if (pointsAtPerson && !madeUpValue) findings.push(`${at} holds a real id`);
             if (value.includes('@') && !value.endsWith('@example.com')) findings.push(`${at} holds an email address`);
