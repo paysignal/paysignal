@@ -46,8 +46,10 @@ Browser                   Your backend                       Provider
                           your handlers  <-  PaySignal  <-   webhooks
 ```
 
-The buy button starts the checkout through your backend and sends the buyer to the checkout page, where the
-provider's own form takes the payment. The provider then reports it to your webhook.
+The buy button starts the checkout through your backend and sends the buyer
+to where the provider's own form takes the payment: your checkout page with
+Paddle, Stripe's hosted page with Stripe. The provider then reports it to
+your webhook.
 
 The portal button opens the provider's customer portal, where the buyer changes their payment method, cancels or
 downloads invoices. Card details and invoices stay with the provider; your app never holds them. It keeps only
@@ -64,7 +66,7 @@ packages below are built to it, and the web components work with any backend tha
 
 [github.com/paysignal/paysignal-dotnet](https://github.com/paysignal/paysignal-dotnet)  -  NuGet package `PaySignal`  -  .NET 8.0+
 
-The settings go in `appsettings.json`, under `PaySignal`:
+The settings go in `appsettings.json`, under `PaySignal`. For Paddle:
 
 ```json
 {
@@ -79,15 +81,30 @@ The settings go in `appsettings.json`, under `PaySignal`:
 }
 ```
 
-`ApiUrl` is `https://sandbox-api.paddle.com` for the sandbox. `CheckoutSigningKey` is a long random secret of your
-own, such as `openssl rand -base64 32`.
+`ApiUrl` is `https://sandbox-api.paddle.com` for the sandbox. For Stripe:
 
-Register the provider and a handler for each signal your app acts on:
+```json
+{
+  "PaySignal": {
+    "Stripe": {
+      "SecretKey": "sk_live_…",
+      "WebhookSecret": "whsec_…",
+      "CheckoutSigningKey": "…"
+    }
+  }
+}
+```
+
+A `sk_test_` key is for test mode. `CheckoutSigningKey` is a long random
+secret of your own, such as `openssl rand -base64 32`.
+
+Register the provider, `AddPaddle()` or `AddStripe()`, and a handler for
+each signal your app acts on:
 
 ```csharp
 builder.Services
     .AddPaySignal(builder.Configuration)   // reads the PaySignal section
-    .AddPaddle()
+    .AddPaddle()                           // or .AddStripe()
     .AddHandler<Purchased, GrantAccess>();
 
 app.MapPaySignal();   // POST /paysignal/webhook/{provider}
@@ -120,6 +137,9 @@ app.MapPost("/api/checkout", async (CheckoutBody body, ClaimsPrincipal user, IPa
 }).RequireAuthorization();
 ```
 
+With Stripe, the request also takes `ReturnUrl`: the page Stripe's hosted
+checkout sends the buyer back to, with `_ptxn` set to the session's id.
+
 ### PaySignal Web Components
 
 [github.com/paysignal/paysignal-ui](https://github.com/paysignal/paysignal-ui)  -  npm package `@paysignal/ui`
@@ -148,14 +168,16 @@ On a pricing page, one `<paysignal-buy>` per thing to buy:
 |---|---|
 | `item` | Your app's name for what is being bought. The element posts it to `endpoint`, and it comes back in `Purchased.Item` |
 | `endpoint` | The checkout route of your own app, the one above. It answers with `{ transactionId, checkoutUrl }` |
-| `checkout-url` | The page where the buyer pays, below. The button sends them there with the transaction id |
+| `checkout-url` | The page where the buyer pays, below. The button sends them there with the transaction id. Leave it out with Stripe: the button then goes to the `checkoutUrl` your route returned, Stripe's hosted page |
 
 #### Paying
 
-The checkout page is a static page of yours with one `<paysignal-checkout>`, given the provider's client
-token. It loads the provider's script and opens its payment form, then sends the buyer on to
-`return-url`. It is a separate URL so it can live on its own domain, keeping the provider's script and its
-Content-Security-Policy out of your app. `checkout-page/index.html` in the paysignal-ui repo is this page, ready to
+With Paddle, the checkout page is a static page of yours with one
+`<paysignal-checkout>`, given the provider's client token. It loads the
+provider's script and opens its payment form, then sends the buyer on to
+`return-url`. It is a separate URL so it can live on its own domain, keeping
+the provider's script and its Content-Security-Policy out of your app.
+`checkout-page/index.html` in the paysignal-ui repo is this page, ready to
 deploy:
 
 ```html
@@ -208,7 +230,7 @@ builder.Services
 | Setup | This app's settings checked live against the provider's account: the API key and its environment, the webhook secret, and whether a destination points at this app and is subscribed to every event PaySignal maps |
 | Reconciliation | The provider's own record of what it sent, over the last 7 days, against what the log received. An event the provider never sent, a delivery marked sent that never arrived, and a delivery that was rejected or failed are each flagged |
 | Pulse | Deliveries per day for two weeks, by outcome and signal, and how long after the event they arrived |
-| Send test event | Fires a real event from the provider's simulator at this app's webhook and shows whether it landed |
+| Send test event | Fires a real event from Paddle's simulator at this app's webhook and shows whether it landed. Stripe has no simulator to call |
 
 `AllowAccess` is the only gate, run on every call the page makes: never "any signed-in user", since the log spans
 every customer. The delivery log is the one thing PaySignal stores, in a DynamoDB table you create (`pk` and `sk`
