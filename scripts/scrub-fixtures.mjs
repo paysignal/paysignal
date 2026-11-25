@@ -3,6 +3,7 @@
 //
 //   node scripts/scrub-fixtures.mjs paddle <raw folder>   scrub every .json under the folder into spec/fixtures/paddle/,
 //                                                         at the same relative path, then check the result
+//   node scripts/scrub-fixtures.mjs stripe <raw folder>   the same, into spec/fixtures/stripe/
 //   node scripts/scrub-fixtures.mjs --check               check every fixture under spec/fixtures/
 //
 // A raw file is one payload: a webhook body as the provider delivered it, or an API reply. Each value that points
@@ -46,6 +47,88 @@ const PADDLE = {
     subjectKey: 'subject',
 };
 
+// Stripe: the same, by key. Stripe names the buyer's things alike in every object, so a key means one thing
+// wherever it appears, except `name` and `value`, which are a person's only inside the objects that describe one
+// or hold their tax ids.
+const STRIPE = {
+    // Stripe ids of the buyer and their saved payment details: prefix, underscore, then letters and digits.
+    stripeIds: ['customer', 'payment_method', 'default_payment_method', 'mandate'],
+    // The card's or bank account's own fingerprint, which follows it from one payment to the next.
+    fingerprints: ['fingerprint'],
+    // The card networks' numbers for a charge or a refund: long runs of digits that name the card's payment.
+    networkNumbers: ['network_transaction_id', 'reference'],
+    fixedValues: {
+        email: 'buyer@example.com',
+        customer_email: 'buyer@example.com',
+        receipt_email: 'buyer@example.com',
+        customer_email_address: 'buyer@example.com',
+        customer_name: 'scrubbed',
+        business_name: 'scrubbed',
+        individual_name: 'scrubbed',
+        tax_id: 'scrubbed',
+        // A tax id's verification: the name and address the tax authority holds for the number.
+        verified_name: 'scrubbed',
+        verified_address: 'scrubbed',
+        billing_address: 'scrubbed',
+        shipping_address: 'scrubbed',
+        customer_purchase_ip: null,
+        ip_address: null,
+        phone: null,
+        customer_phone: null,
+        last4: '0000',
+        exp_month: 12,
+        exp_year: 2030,
+        line1: 'scrubbed',
+        line2: null,
+        city: 'scrubbed',
+        postal_code: '00000',
+        state: null,
+        // A legacy Card's own address.
+        address_line1: 'scrubbed',
+        address_line2: null,
+        address_city: 'scrubbed',
+        address_state: null,
+        address_zip: '00000',
+        // A legacy bank account's holder, and what a legacy Source holds of the buyer's: the owner as verified, a
+        // debit's mandate, the account a credit transfer is paid into or refunded to, and Klarna's names.
+        account_holder_name: 'scrubbed',
+        verified_email: 'buyer@example.com',
+        verified_phone: null,
+        mandate_reference: 'scrubbed',
+        account_number: 'scrubbed',
+        iban: 'scrubbed',
+        refund_account_number: 'scrubbed',
+        refund_iban: 'scrubbed',
+        refund_account_holder_name: 'scrubbed',
+        refund_account_holder_address_line1: 'scrubbed',
+        refund_account_holder_address_line2: null,
+        refund_account_holder_address_city: 'scrubbed',
+        refund_account_holder_address_postal_code: '00000',
+        refund_account_holder_address_state: null,
+        first_name: 'scrubbed',
+        last_name: 'scrubbed',
+        shipping_first_name: 'scrubbed',
+        shipping_last_name: 'scrubbed',
+        client_secret: 'scrubbed',
+    },
+    // The objects whose `name` is a person's, and the buyer's tax ids, whose `value` is the number.
+    personObjects: ['billing_details', 'customer_details', 'shipping', 'shipping_details', 'customer_shipping', 'owner', 'tax_ids', 'customer_tax_ids'],
+    // Objects that are the buyer's wherever they sit, by their `object`: a Customer, a tax id, and the legacy
+    // payment sources a Customer's `sources` list holds (a Card, a bank account and a Source). Everything inside
+    // one is the buyer's too: its own id, and the `name` and `value` of any object nested in it, such as a
+    // Source's card.
+    personTypes: ['customer', 'tax_id', 'card', 'bank_account', 'source'],
+    personFields: ['name', 'value'],
+    // metadata is the app's, like Paddle's custom_data, and client_reference_id is the subject PaySignal sends.
+    customDataKey: 'metadata',
+    subjectKeys: ['subject', 'client_reference_id'],
+};
+
+const NETWORK_NUMBER = /^\d{8,}$/;
+// The id of a buyer's saved card, bank account or Source, or of a tax id, under whatever key holds it, such as a
+// 3D Secure Source's `card`.
+const SAVED_DETAIL_ID = /^(card|ba|src|txi)_1[A-Za-z0-9]{8,}$/;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HEX_ID = /^[0-9a-f]{24,}$/i;
 const URL = /^https?:\/\//i;
@@ -53,6 +136,17 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}T/;
 const ALLOWED_HOSTS = new Set(['example.com', 'checkout.example.com']);
 
 class ScrubError extends Error {}
+
+/**
+ * Whether `child`, under `key`, describes a person: an object named in personObjects, or a Stripe list inside a
+ * person's object, with the items in its `data`. Inside personTypes everything does, which the scrub and the check
+ * carry down themselves.
+ */
+function describesPerson(parent, key, child, inPerson)
+{
+    return STRIPE.personObjects.includes(key)
+        || (inPerson && (child.object === 'list' || (key === 'data' && parent.object === 'list')));
+}
 
 /** A made-up value of the same shape as a real one, the same each time for the same real one. */
 function madeUp(kind, real)
@@ -65,6 +159,15 @@ function madeUp(kind, real)
             const prefix = real.slice(0, real.indexOf('_'));
             return `${prefix}_01${MARK}${hash.slice(0, 19)}`;
         }
+        case 'stripe-id':
+        {
+            const prefix = real.slice(0, real.indexOf('_'));
+            return `${prefix}_${MARK}${hash.slice(0, 14)}`;
+        }
+        case 'fingerprint':
+            return `${MARK}${hash.slice(0, 11)}`;
+        case 'network-number':
+            return `${MARK}-${hash.slice(0, 12)}`;
         case 'uuid':
             return `${MADE_UP_UUID}${hash.slice(0, 12)}`;
         case 'subject':
@@ -129,6 +232,67 @@ function scrubPaddle(node, replaced, inCustomData = false)
     }
 }
 
+/**
+ * Scrubs one Stripe payload in place.
+ * @param {unknown} node
+ * @param {Map<string, string>} replaced real value -> made-up value, shared by every payload in the run
+ * @param {boolean} inCustomData inside the app's metadata
+ * @param {boolean} inPerson inside an object that describes a person, whose `name` and `value` are theirs
+ * @param {boolean} inPersonType anywhere inside one of personTypes
+ */
+function scrubStripe(node, replaced, inCustomData = false, inPerson = false, inPersonType = false)
+{
+    if (Array.isArray(node))
+    {
+        node.forEach(item => scrubStripe(item, replaced, inCustomData, inPerson, inPersonType));
+        return;
+    }
+    if (node === null || typeof node !== 'object') return;
+    if (STRIPE.personTypes.includes(node.object)) inPersonType = true;
+    if (inPersonType) inPerson = true;
+
+    for (const [key, value] of Object.entries(node))
+    {
+        if (value !== null && typeof value === 'object')
+        {
+            scrubStripe(value, replaced, inCustomData || key === STRIPE.customDataKey, describesPerson(node, key, value, inPerson), inPersonType);
+            continue;
+        }
+        if (key in STRIPE.fixedValues && value !== null)
+        {
+            node[key] = STRIPE.fixedValues[key];
+            continue;
+        }
+        if (inPerson && STRIPE.personFields.includes(key) && value !== null)
+        {
+            node[key] = 'scrubbed';
+            continue;
+        }
+        if (typeof value !== 'string' || value === '') continue;
+
+        let kind = null;
+        if ((STRIPE.stripeIds.includes(key) || (key === 'id' && STRIPE.personTypes.includes(node.object))) && value.includes('_'))
+            kind = 'stripe-id';
+        else if (SAVED_DETAIL_ID.test(value)) kind = 'stripe-id';
+        else if (STRIPE.fingerprints.includes(key)) kind = 'fingerprint';
+        else if (STRIPE.networkNumbers.includes(key) && NETWORK_NUMBER.test(value)) kind = 'network-number';
+        else if (STRIPE.subjectKeys.includes(key) && (inCustomData || key === 'client_reference_id')) kind = 'subject';
+        else if (inCustomData && UUID.test(value)) kind = 'uuid';
+        else if (inCustomData && HEX_ID.test(value)) kind = 'app-id';
+
+        if (kind)
+        {
+            const fake = madeUp(kind, value);
+            replaced.set(value, fake);
+            node[key] = fake;
+        }
+        else if (URL.test(value))
+        {
+            node[key] = madeUpUrl(value);
+        }
+    }
+}
+
 /** Replaces any real value that is left inside another string, such as an id in a URL or a message. */
 function replaceLeftovers(text, replaced)
 {
@@ -153,32 +317,46 @@ function findingsIn(file)
     const findings = [];
     const text = readFileSync(file, 'utf8');
 
-    const visit = (node, path, inCustomData) =>
+    // A fixture is one provider's, named by its folder, and only that provider's rules apply to it: a key one
+    // provider uses for the buyer can mean something else to another.
+    const stripe = relative(FIXTURES, file).split(/[\\/]/)[0] === 'stripe';
+    const fixedValues = stripe ? STRIPE.fixedValues : PADDLE.fixedValues;
+    const personIdKeys = stripe ? [...STRIPE.stripeIds, ...STRIPE.fingerprints, 'client_reference_id'] : [...PADDLE.paddleIds, ...PADDLE.uuids];
+
+    const visit = (node, path, inCustomData, inPerson, inPersonType) =>
     {
         if (Array.isArray(node))
         {
-            node.forEach((item, i) => visit(item, `${path}[${i}]`, inCustomData));
+            node.forEach((item, i) => visit(item, `${path}[${i}]`, inCustomData, inPerson, inPersonType));
             return;
         }
         if (node === null || typeof node !== 'object') return;
+        if (stripe && STRIPE.personTypes.includes(node.object)) inPersonType = true;
+        if (inPersonType) inPerson = true;
 
         for (const [key, value] of Object.entries(node))
         {
             const at = `${path}.${key}`;
             if (value !== null && typeof value === 'object')
             {
-                // A signal's appData is the custom_data it came from.
-                visit(value, at, inCustomData || key === PADDLE.customDataKey || key === 'appData');
+                // A signal's appData is the custom_data or metadata it came from.
+                visit(value, at, inCustomData || key === PADDLE.customDataKey || key === STRIPE.customDataKey || key === 'appData',
+                    stripe && describesPerson(node, key, value, inPerson), inPersonType);
                 continue;
             }
-            if (key in PADDLE.fixedValues && value !== null && value !== PADDLE.fixedValues[key])
+            if (key in fixedValues && value !== null && value !== fixedValues[key])
+                findings.push(`${at} is not scrubbed`);
+            if (inPerson && STRIPE.personFields.includes(key) && value !== null && value !== 'scrubbed')
                 findings.push(`${at} is not scrubbed`);
             if (typeof value !== 'string') continue;
 
-            const madeUpValue = value.includes(`_01${MARK}`) || value.startsWith(`${MARK}-`) || value.startsWith(MADE_UP_UUID);
+            const madeUpValue = value.includes(`_01${MARK}`) || value.includes(`_${MARK}`)
+                || value.startsWith(MARK) || value.startsWith(MADE_UP_UUID);
             // The subject and customerId keys are a signal's, which repeats the payload's.
-            const pointsAtPerson = PADDLE.paddleIds.includes(key) || PADDLE.uuids.includes(key)
+            const pointsAtPerson = personIdKeys.includes(key)
                 || key === PADDLE.subjectKey || key === 'customerId'
+                || (stripe && key === 'id' && STRIPE.personTypes.includes(node.object))
+                || (stripe && SAVED_DETAIL_ID.test(value))
                 || (inCustomData && (UUID.test(value) || HEX_ID.test(value)));
             if (pointsAtPerson && !madeUpValue) findings.push(`${at} holds a real id`);
             if (value.includes('@') && !value.endsWith('@example.com')) findings.push(`${at} holds an email address`);
@@ -191,7 +369,7 @@ function findingsIn(file)
 
     try
     {
-        visit(JSON.parse(text), '$', false);
+        visit(JSON.parse(text), '$', false, false, false);
     }
     catch (error)
     {
@@ -211,7 +389,8 @@ function check(files)
 
 function scrub(provider, rawFolder)
 {
-    if (provider !== 'paddle') throw new ScrubError(`No scrub rules for provider '${provider}'.`);
+    const scrubOne = { paddle: scrubPaddle, stripe: scrubStripe }[provider];
+    if (!scrubOne) throw new ScrubError(`No scrub rules for provider '${provider}'.`);
 
     const replaced = new Map();
     const outputs = [];
@@ -219,7 +398,7 @@ function scrub(provider, rawFolder)
     const payloads = raws.map(file => ({ file, json: JSON.parse(readFileSync(file, 'utf8')) }));
 
     // Every payload first, so a real id seen in one is known when another holds it inside a string.
-    for (const { json } of payloads) scrubPaddle(json, replaced);
+    for (const { json } of payloads) scrubOne(json, replaced);
 
     for (const { file, json } of payloads)
     {
@@ -238,7 +417,7 @@ try
 {
     if (first === '--check') check(jsonFiles(FIXTURES));
     else if (first && second) scrub(first, second);
-    else throw new ScrubError('Usage: node scripts/scrub-fixtures.mjs paddle <raw folder> | --check');
+    else throw new ScrubError('Usage: node scripts/scrub-fixtures.mjs paddle|stripe <raw folder> | --check');
 }
 catch (error)
 {

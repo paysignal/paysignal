@@ -74,6 +74,13 @@ paths:
         timestamp must lie within a tolerance of now, in either direction (5 seconds by default);
         that is what stops a captured delivery being replayed.
 
+        `stripe`: header `Stripe-Signature: t=<unix seconds>,v1=<hex>`, where `v1` is the
+        HMAC-SHA256 of `<t>.<raw body>`, keyed with the webhook endpoint's `whsec_…` secret. While
+        a secret is being rolled the header carries one `v1` per active secret, and any of them may
+        match; a `v0` is ignored. The timestamp must lie within a tolerance of now, in either
+        direction (300 seconds by default, as Stripe's own libraries allow). The endpoint must be a
+        snapshot endpoint on Stripe's API version `2026-11-18.endive`, the payloads an SDK reads.
+
         Events that raise a signal, per provider:
 
         | Provider | Event | Signal |
@@ -87,10 +94,49 @@ paths:
         | paddle | `adjustment.created` or `adjustment.updated` with `status: approved`, `action: refund` and any other `type`, or none | Refunded once the approved refunds on the transaction add up to what was paid, read from Paddle (see below); nothing while they leave part of it |
         | paddle | `adjustment.created` or `adjustment.updated` with `status: approved` and `action: chargeback`, unless `type: partial` | ChargedBack |
         | paddle | `adjustment.created` or `adjustment.updated` with `status: approved` and `action: chargeback_reverse` | ChargebackReversed |
+        | stripe | `checkout.session.completed` with `mode: payment` or `subscription` and `payment_status: paid` or `no_payment_required`, or `checkout.session.async_payment_succeeded` | Purchased; needs `subject`, `item` and a `signature` in the session's `metadata` that verifies for a price in its line items, read from Stripe (see below) |
+        | stripe | `checkout.session.completed` with `payment_status: unpaid` | nothing: a payment method that settles later, whose `checkout.session.async_payment_succeeded` raises Purchased |
+        | stripe | `invoice.paid` with `billing_reason: subscription_cycle` | Renewed; needs `parent.subscription_details.subscription`, and `periodEndsAt` is the latest `period.end` among its subscription lines |
+        | stripe | `invoice.paid` with any other `billing_reason` | nothing: a subscription's first invoice is its checkout's Purchased |
+        | stripe | `customer.subscription.updated` | RenewalChanged; `willRenew` is true only while `status` is `active` or `trialing`, `cancel_at_period_end` is false, and neither `cancel_at` nor `pause_collection` is set |
+        | stripe | `customer.subscription.deleted` | Ended |
+        | stripe | `charge.refunded` with `refunded: true` | Refunded, once the refunds on the charge add up to all of it; nothing while they leave part of it |
+        | stripe | `charge.dispute.funds_withdrawn` | ChargedBack |
+        | stripe | `charge.dispute.funds_reinstated` | ChargebackReversed |
 
         Every other event, and an event missing the fields its signal needs, is answered 200 and
         raises nothing. A refund is created `pending_approval` and Paddle can still reject it, so
         only the approved update counts.
+
+        Stripe: an event leaves out much of what a signal needs, so the SDK reads it, through
+        Stripe's API at the version above:
+
+        - A completed session that may be a purchase (its mode, status and metadata allow it) is
+          read with `GET /v1/checkout/sessions/{id}?expand[]=line_items&expand[]=invoice`: the
+          prices the signature is checked against, which become `priceIds`, and for a
+          subscription its first invoice, whose subscription lines' latest `period.end` is
+          `termEndsAt`. A trial and a 100% coupon complete as `paid` with nothing charged, and
+          raise Purchased like any other.
+        - A full refund reads the charge's newest refund (`GET /v1/refunds?charge={id}&limit=1`),
+          whose id is `adjustmentId`; a dispute's own id is.
+        - A refund or a dispute names a payment intent, and the SDK finds what the signals named
+          it by: the Checkout Session of a one-time payment
+          (`GET /v1/checkout/sessions?payment_intent={id}`), or else the invoice
+          (`GET /v1/invoice_payments?payment[type]=payment_intent&payment[payment_intent]={id}&expand[]=data.invoice`).
+          A subscription's first invoice was paid by its checkout, found by the subscription
+          (`GET /v1/checkout/sessions?subscription={id}`), so `transactionId` is the session
+          Purchased named; a later invoice's own id is, as Renewed named it, and so is a first
+          invoice no checkout paid, for a subscription made in the Dashboard or through the API.
+          A payment that came from neither a session nor an invoice is answered 200 and raises
+          nothing.
+
+        A read Stripe refuses or doesn't answer makes the route answer 500, so Stripe delivers the
+        event again, for up to three days. A session Stripe doesn't find is answered 200 and raises
+        nothing.
+
+        In Stripe's terms, `transactionId` is the Checkout Session (`cs_…`) for a purchase and a
+        refund or dispute of it, and the invoice (`in_…`) for a renewal and a refund or dispute of
+        that; `customerId` is the Customer (`cus_…`), which a one-time checkout always makes.
 
         Paddle: a refund counts as full once the approved refunds on its transaction, in one
         refund or several, add up to what the buyer paid, the transaction's
@@ -119,14 +165,20 @@ paths:
           required: true
           schema:
             type: string
-            examples: [paddle]
-          description: The provider's name, as registered with the SDK (`paddle`; `stripe` is planned)
+            examples: [paddle, stripe]
+          description: The provider's name, as registered with the SDK (`paddle` or `stripe`)
         - name: Paddle-Signature
           in: header
           required: false
           schema:
             type: string
           description: Paddle's signature. Required when `provider` is `paddle`; see above.
+        - name: Stripe-Signature
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Stripe's signature. Required when `provider` is `stripe`; see above.
       requestBody:
         required: true
         description: |
@@ -495,9 +547,12 @@ components:
         up in its own records.
 
         Raised only for a checkout the app's server signed. A buyer can open a checkout in the
-        browser with the provider's public client token, for any price and with any custom data,
-        so the SDK's create-checkout stamps `subject`, `item` and a `signature` into the
-        provider's custom data: an HMAC-SHA256, keyed with a secret of the app's own, over the
+        browser with the provider's public client token, for any price and with any custom data
+        (Paddle), or set the `client_reference_id` of a Payment Link on the same account in its
+        URL (Stripe), whose one webhook endpoint also receives every other app's sessions. So the
+        SDK's create-checkout stamps `subject`, `item` and a `signature` into the provider's
+        custom data (Paddle's `custom_data`, a Stripe Checkout Session's `metadata`): an
+        HMAC-SHA256, keyed with a secret of the app's own, over the
         price, the subject, the item and every app data key and value. A payment raises Purchased
         only when that signature verifies for a price it bought. So `subject`, `item` and `appData`
         are what the app sent, unchanged, and the payment is for the price it signed. A payment
@@ -614,8 +669,9 @@ components:
     ChargedBack:
       description: |
         The buyer's bank took a payment back. Raised unless the provider says the chargeback is
-        for part of the charge only. What it means is the app's to decide; most treat it exactly
-        as Refunded.
+        for part of the charge only, which Paddle can and Stripe doesn't: every Stripe dispute
+        whose funds are withdrawn raises it. What it means is the app's to decide; most treat it
+        exactly as Refunded.
       type: object
       unevaluatedProperties: false
       allOf:
