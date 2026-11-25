@@ -227,7 +227,7 @@ builder.Services
 | Page | Shows |
 |---|---|
 | Deliveries | Every webhook delivery: when it arrived, whether it was accepted, ignored or rejected, the signal it raised, and how each handler did. Ids and codes only, never a body, an email or an amount |
-| Setup | This app's settings checked live against the provider's account: the API key and its environment, the webhook secret, and whether a destination points at this app and is subscribed to every event PaySignal maps |
+| Setup | This app's settings checked live against the provider's account: the key and its environment, whether a webhook destination (Paddle) or endpoint (Stripe) points at this app and is subscribed to every event PaySignal maps, and whether it signs with this app's webhook secret. Stripe shows an endpoint's secret only when it is made, so for Stripe that one can't be checked, and the page says so |
 | Reconciliation | The provider's own record of what it sent, over the last 7 days, against what the log received. An event the provider never sent, a delivery marked sent that never arrived, and a delivery that was rejected or failed are each flagged |
 | Pulse | Deliveries per day for two weeks, by outcome and signal, and how long after the event they arrived |
 | Send test event | Fires a real event from Paddle's simulator at this app's webhook and shows whether it landed. Stripe has no simulator to call |

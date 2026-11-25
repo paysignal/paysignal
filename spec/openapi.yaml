@@ -96,7 +96,7 @@ paths:
         | paddle | `adjustment.created` or `adjustment.updated` with `status: approved` and `action: chargeback_reverse` | ChargebackReversed |
         | stripe | `checkout.session.completed` with `mode: payment` or `subscription` and `payment_status: paid` or `no_payment_required`, or `checkout.session.async_payment_succeeded` | Purchased; needs `subject`, `item` and a `signature` in the session's `metadata` that verifies for a price in its line items, read from Stripe (see below) |
         | stripe | `checkout.session.completed` with `payment_status: unpaid` | nothing: a payment method that settles later, whose `checkout.session.async_payment_succeeded` raises Purchased |
-        | stripe | `invoice.paid` with `billing_reason: subscription_cycle` | Renewed; needs `parent.subscription_details.subscription` and a subscription line's `period.end` |
+        | stripe | `invoice.paid` with `billing_reason: subscription_cycle` | Renewed; needs `parent.subscription_details.subscription`, and `periodEndsAt` is the latest `period.end` among its subscription lines |
         | stripe | `invoice.paid` with any other `billing_reason` | nothing: a subscription's first invoice is its checkout's Purchased |
         | stripe | `customer.subscription.updated` | RenewalChanged; `willRenew` is true only while `status` is `active` or `trialing`, `cancel_at_period_end` is false, and neither `cancel_at` nor `pause_collection` is set |
         | stripe | `customer.subscription.deleted` | Ended |
@@ -125,8 +125,10 @@ paths:
           (`GET /v1/invoice_payments?payment[type]=payment_intent&payment[payment_intent]={id}&expand[]=data.invoice`).
           A subscription's first invoice was paid by its checkout, found by the subscription
           (`GET /v1/checkout/sessions?subscription={id}`), so `transactionId` is the session
-          Purchased named; a later invoice's own id is, as Renewed named it. A payment that came
-          from neither is answered 200 and raises nothing.
+          Purchased named; a later invoice's own id is, as Renewed named it, and so is a first
+          invoice no checkout paid, for a subscription made in the Dashboard or through the API.
+          A payment that came from neither a session nor an invoice is answered 200 and raises
+          nothing.
 
         A read Stripe refuses or doesn't answer makes the route answer 500, so Stripe delivers the
         event again, for up to three days. A session Stripe doesn't find is answered 200 and raises
@@ -667,8 +669,9 @@ components:
     ChargedBack:
       description: |
         The buyer's bank took a payment back. Raised unless the provider says the chargeback is
-        for part of the charge only. What it means is the app's to decide; most treat it exactly
-        as Refunded.
+        for part of the charge only, which Paddle can and Stripe doesn't: every Stripe dispute
+        whose funds are withdrawn raises it. What it means is the app's to decide; most treat it
+        exactly as Refunded.
       type: object
       unevaluatedProperties: false
       allOf:
