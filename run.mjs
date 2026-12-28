@@ -10,7 +10,9 @@ import { exec, main, run, RunError } from './scripts/run-lib.mjs';
 const USAGE = `Usage: node run.mjs <target> <command>
 
   dotnet build|test|restore|clean
-  dotnet pack         Release package into repos/paysignal-dotnet/nupkg
+  dotnet pack [version]
+                      Release packages, PaySignal and PaySignal.DynamoDb, into repos/paysignal-dotnet/nupkg.
+                      The version is 0.0.0, a placeholder, unless one is given (0.4.0, 0.4.0-rc.1)
   dotnet fixtures     copy spec/fixtures into repos/paysignal-dotnet/test/fixtures, the frozen copy its tests
                       read, and stamp it
   dotnet admin        build paysignal-ui's admin bundle into repos/paysignal-dotnet/src/PaySignal/Admin/wwwroot,
@@ -33,7 +35,10 @@ const ROOT = import.meta.dirname;
 const REPOS = join(ROOT, 'repos');
 const DOTNET = join(REPOS, 'paysignal-dotnet');
 const SOLUTION = join(DOTNET, 'PaySignal.sln');
-const PACK_PROJECT = join(DOTNET, 'src', 'PaySignal', 'PaySignal.csproj');
+const PACK_PROJECTS = [
+    join(DOTNET, 'src', 'PaySignal', 'PaySignal.csproj'),
+    join(DOTNET, 'src', 'PaySignal.DynamoDb', 'PaySignal.DynamoDb.csproj'),
+];
 const PACK_OUTPUT = join(DOTNET, 'nupkg');
 const UI = join(REPOS, 'paysignal-ui');
 const SPEC = join(ROOT, 'spec');
@@ -44,7 +49,15 @@ const DOTNET_FIXTURES = join(DOTNET, 'test', 'fixtures');
 const REDOCLY = '@redocly/cli@2.54.3';
 
 const dotnet = verb => () => exec('dotnet', [verb, SOLUTION]);
-const pack = () => exec('dotnet', ['pack', PACK_PROJECT, '-c', 'Release', '-o', PACK_OUTPUT]);
+// The csproj files hold the placeholder 0.0.0 and publish.yml packs with the version of the tag, so a local pack
+// takes the version the same way. Both packages get the same number.
+const pack = ([version] = []) =>
+{
+    if (version !== undefined && !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version))
+        throw new RunError(`${version} is not a version. Give one such as 0.4.0 or 0.4.0-rc.1.`, 1);
+    for (const project of PACK_PROJECTS)
+        exec('dotnet', ['pack', project, '-c', 'Release', '-o', PACK_OUTPUT, ...version ? [`-p:Version=${version}`] : []]);
+};
 
 // npm and npx are .cmd files on Windows, so they go through the shell.
 const ui = command => () => run(command, { cwd: UI });
