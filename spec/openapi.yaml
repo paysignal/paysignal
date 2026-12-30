@@ -246,9 +246,8 @@ paths:
         refusing every other one keeps such a form from starting a checkout as the buyer.
 
         Never take a price, a discount or a subject from the request body: the browser controls
-        it. The
-        provider keeps the subject and returns it on Purchased, so it must be an opaque id, never
-        an email address or a name.
+        it. The provider keeps the subject and returns it on Purchased, so it must be an opaque
+        id, never an email address or a name.
 
         After a 200 the component sends the buyer to its `checkout-url` attribute with
         `?txn_id=` set to the returned `transactionId` (and `&product=` when its `product`
