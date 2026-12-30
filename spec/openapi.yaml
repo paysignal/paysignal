@@ -115,8 +115,8 @@ paths:
           read with `GET /v1/checkout/sessions/{id}?expand[]=line_items&expand[]=invoice`: the
           prices the signature is checked against, which become `priceIds`, and for a
           subscription its first invoice, whose subscription lines' latest `period.end` is
-          `termEndsAt`. A trial and a 100% coupon complete as `paid` with nothing charged, and
-          raise Purchased like any other.
+          `termEndsAt`. The session's first `discounts` coupon is `discountId`. A trial and a 100%
+          coupon complete as `paid` with nothing charged, and raise Purchased like any other.
         - A full refund reads the charge's newest refund (`GET /v1/refunds?charge={id}&limit=1`),
           whose id is `adjustmentId`; a dispute's own id is.
         - A refund or a dispute names a payment intent, and the SDK finds what the signals named
@@ -235,7 +235,9 @@ paths:
            `authenticatedFetch` adds a bearer token).
         3. Looks `item` up in its own catalogue to find the provider's price.
         4. Calls the SDK's create-checkout with that price, `item`, and its own id for the buyer
-           as `subject`. The SDK signs them with the app's own data (see Purchased).
+           as `subject`. The SDK signs them with the app's own data (see Purchased). When the app
+           gives this buyer a discount, such as the one an earlier purchase had, it passes the
+           provider's id for it too, and the provider applies it to the checkout.
         5. Answers with a CheckoutSession: what the SDK's create-checkout returned, as it is. An
            SDK's result serialises to that shape.
 
@@ -243,9 +245,9 @@ paths:
         another site can post to the route with the buyer's cookies, but not with that type, so
         refusing every other one keeps such a form from starting a checkout as the buyer.
 
-        Never take a price or a subject from the request body: the browser controls it. The
-        provider keeps the subject and returns it on Purchased, so it must be an opaque id, never
-        an email address or a name.
+        Never take a price, a discount or a subject from the request body: the browser controls
+        it. The provider keeps the subject and returns it on Purchased, so it must be an opaque
+        id, never an email address or a name.
 
         After a 200 the component sends the buyer to its `checkout-url` attribute with
         `?txn_id=` set to the returned `transactionId` (and `&product=` when its `product`
@@ -592,6 +594,13 @@ components:
               description: |
                 When the term just paid for ends, as the provider states it. Null for a one-off
                 purchase.
+            discountId:
+              type: [string, 'null']
+              description: |
+                The provider's id for the discount the payment had (Paddle's `discount_id`, the
+                coupon of a Stripe Checkout Session's first discount), or null when it had none. The
+                checkout's own discount when the app passed one, or one the buyer entered there, so
+                an app can apply the same discount to a later checkout.
 
     Renewed:
       description: A recurring charge succeeded. The subscription is in `refs`; the app finds the purchase it belongs to.
